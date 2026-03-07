@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    /* 使用我们在 tailwind config 里定义的 paper 颜色，并叠加极其轻微的 SVG 噪点背景 */
+    background-color: theme('colors.paper');
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.03'/%3E%3C/svg%3E");
+    
+    color: theme('colors.ink-main');
+    /* 让字体渲染更平滑 */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    
+    /* 拒绝页面跳转时生硬的滚动条闪烁 */
+    overflow-y: scroll; 
+  }
+
+  /* 柔和的滚动条设计 */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: theme('colors.sakura');
+    border-radius: 10px;
+    opacity: 0.5;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: theme('colors.lavender');
+  }
+
+  /* 基础过度动画：所有 Hover 都保持 0.3s 的柔和过渡 */
+  a, button, .transition-soft {
+    transition: all 0.3s ease-out;
+  }
+}
+
+@layer components {
+  /* 预设一个全局可用的玻璃拟态卡片类 */
+  .glass-card {
+    @apply bg-white/60 backdrop-blur-[12px] border border-white/40 rounded-soft shadow-glass;
+  }
+}
+
+/* ================== Markdown 自定义气泡样式 ================== */
+.custom-chat-bubble {
+  @apply flex gap-4 my-6 p-4 rounded-softer bg-white/50 backdrop-blur-sm border border-white shadow-sm items-start max-w-2xl;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.custom-chat-bubble:hover {
+  @apply shadow-sakura-soft -translate-y-1;
+}
+.chat-avatar {
+  @apply w-12 h-12 rounded-full border-2 border-sakura/30 bg-sakura/10 flex-shrink-0 !m-0;
+}
+.chat-content {
+  @apply flex flex-col;
+}
+.chat-name {
+  @apply text-xs font-bold text-sakura mb-1;
+}
+.chat-text {
+  @apply text-ink-main text-sm leading-relaxed;
+}
+/* 消除内部 markdown 解析带来的多余 margin */
+.chat-text p {
+  @apply !my-0; 
+}
+
+/* ================== Medium Zoom 图片放大覆盖样式 ================== */
+.medium-zoom-overlay {
+  background: theme('colors.paper') !important; /* 让放大时的背景与你的主题纸张色一致 */
+  opacity: 0.95 !important;
+  backdrop-filter: blur(5px);
+}
+.medium-zoom-image--opened {
+  z-index: 100 !important; /* 确保放大图片在最顶层 */
+}
