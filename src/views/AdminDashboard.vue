@@ -18,24 +18,24 @@ const secretCode = ref('');
 const isShaking = ref(false);
 const unlockError = ref('');
 
-// 校验管理令牌：后端 /api/admin/verify 通过才算解锁
+// 校验管理口令：后端 /api/admin/login 通过后下发管理令牌并解锁
 const tryUnlock = async () => {
-  const token = secretCode.value.trim();
-  if (!token) {
+  const password = secretCode.value.trim();
+  if (!password) {
     isShaking.value = true;
     setTimeout(() => { isShaking.value = false; }, 500);
     return;
   }
   try {
-    localStorage.setItem(ADMIN_TOKEN_KEY, token);
-    await request.get('/admin/verify');
+    const data: any = await request.post('/admin/login', { password });
+    localStorage.setItem(ADMIN_TOKEN_KEY, data.token);
     isUnlocked.value = true;
     unlockError.value = '';
     secretCode.value = '';
     loadData(); // 解锁后才去拉取后台机密数据
   } catch (error) {
     localStorage.removeItem(ADMIN_TOKEN_KEY);
-    unlockError.value = '令牌错误，结界拒绝了你的请求...';
+    unlockError.value = '咒语错误，结界拒绝了你的请求...';
     isShaking.value = true;
     secretCode.value = '';
     setTimeout(() => { isShaking.value = false; }, 500);
@@ -87,9 +87,15 @@ const loadData = async () => {
   }
 };
 
-onMounted(() => {
-  if (isUnlocked.value) {
-    loadData(); 
+onMounted(async () => {
+  if (!isUnlocked.value) return;
+  try {
+    // 已有令牌先校验一次，失效则回到结界界面
+    await request.get('/admin/verify');
+    loadData();
+  } catch {
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
+    isUnlocked.value = false;
   }
 });
 
@@ -339,10 +345,10 @@ const toggleCommentPanel = () => {
           <p class="text-xs text-ink-light mb-8 font-medium">非主理人禁止入内，请输入唤醒咒语</p>
           
           <div class="w-full relative group">
-            <input v-model="secretCode" @keydown.enter="tryUnlock" type="password" placeholder="输入管理令牌..." class="w-full bg-white/50 border border-sakura/30 rounded-full px-6 py-3 text-center text-ink-main tracking-[0.3em] font-bold outline-none focus:border-sakura focus:ring-4 focus:ring-sakura/20 transition-all placeholder:tracking-normal placeholder:font-normal" />
+            <input v-model="secretCode" @keydown.enter="tryUnlock" type="password" placeholder="Spell..." class="w-full bg-white/50 border border-sakura/30 rounded-full px-6 py-3 text-center text-ink-main tracking-[0.3em] font-bold outline-none focus:border-sakura focus:ring-4 focus:ring-sakura/20 transition-all placeholder:tracking-normal placeholder:font-normal" />
             <button @click="tryUnlock" class="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center bg-sakura text-white rounded-full hover:scale-110 transition-transform shadow-sm">➔</button>
           </div>
-          <p v-if="isShaking" class="text-[10px] text-red-400 font-bold mt-4 absolute bottom-4">{{ unlockError || '令牌错误，结界拒绝了你的请求...' }}</p>
+          <p v-if="isShaking" class="text-[10px] text-red-400 font-bold mt-4 absolute bottom-4">{{ unlockError || '咒语错误，结界拒绝了你的请求...' }}</p>
         </div>
 
       </div>
