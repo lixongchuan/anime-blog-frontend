@@ -54,7 +54,7 @@ export interface Comment {
   createdAt: string
 }
 
-// 音乐轨道（已在 musicStore 中有，但可移过来复用）
+// 音乐轨道
 export interface Track {
   id: number
   title: string

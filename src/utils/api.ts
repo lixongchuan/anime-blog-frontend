@@ -2,20 +2,24 @@ import request from './request'
 import type { Article, Category, Tag, Comment, PaginatedList } from '@/types'
 
 // 获取数据大盘统计
+// src/utils/api.ts 替换这个方法
+
 export const getDashboardStats = async () => {
-  const [articles, categories, tags] = await Promise.all([
-    request.get<PaginatedList<Article>>('/articles?pageSize=1'),
+  // 注意：给第一个请求加上 any 类型，以便获取外层的 totalViews
+  const [articlesData, categories, tags] = await Promise.all([
+    request.get<any>('/articles?pageSize=1'), 
     request.get<Category[]>('/categories'),
     request.get<Tag[]>('/tags')
-  ])
+  ]);
   
   return {
-    articlesTotal: articles.total || 0,
+    articlesTotal: articlesData.total || 0,
     categoriesTotal: categories.length || 0,
     tagsTotal: tags.length || 0,
-    visitors: 0, // 暂时无法获取，可移除或等待后端接口
-  }
-}
+    // ✨ 核心修复：直接读取后端聚合算出来的全站总阅读量！
+    visitors: articlesData.totalViews || 0, 
+  };
+};
 
 // 发布新文章
 export const publishArticle = (data: {

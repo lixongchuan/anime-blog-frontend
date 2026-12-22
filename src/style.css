@@ -67,7 +67,6 @@
 .chat-text {
   @apply text-ink-main text-sm leading-relaxed;
 }
-/* 消除内部 markdown 解析带来的多余 margin */
 .chat-text p {
   @apply !my-0; 
 }
