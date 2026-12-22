@@ -24,7 +24,8 @@ export const useMusicStore = defineStore('music', () => {
 
   // 单例 Audio 实例
   const audio = new Audio();
-  audio.preload = 'metadata';
+  // 不预加载：FLAC 单曲可达 80MB+，页面加载时预加载元数据容易卡住并导致点击播放无声
+  audio.preload = 'none';
 
   // == 计算属性 ==
   const currentTrack = computed(() => playlist.value[currentTrackIndex.value] || null);
@@ -84,9 +85,8 @@ export const useMusicStore = defineStore('music', () => {
       const data = await request.get<Track[]>('/music/list');
       if (Array.isArray(data) && data.length > 0) {
         playlist.value = data;
-        // 初始化第一首歌的流媒体地址 (利用 Vite 的 /api 代理)
-        audio.src = `/api/music/stream/${playlist.value[0].id}`;
-        // 同时拉取第一首歌的歌词
+        // 注意：这里不预设 audio.src，避免页面加载时进入挂起的媒体加载状态
+        // 实际播放时再设置地址（按需加载）
         fetchLyrics(playlist.value[0].id);
       }
     } catch (error) {
@@ -97,6 +97,12 @@ export const useMusicStore = defineStore('music', () => {
   const togglePlay = () => {
     if (playlist.value.length === 0) return;
     if (audio.paused) {
+      const track = playlist.value[currentTrackIndex.value];
+      // 首次播放或地址尚未设置时，按当前曲目补上流地址
+      if (track && !audio.src) {
+        audio.src = `/api/music/stream/${track.id}`;
+        fetchLyrics(track.id);
+      }
       audio.play().catch(e => console.error('自动播放被拦截:', e));
       isPlaying.value = true;
     } else {
@@ -110,7 +116,7 @@ export const useMusicStore = defineStore('music', () => {
     currentTrackIndex.value = index;
     
     const trackId = playlist.value[index].id;
-    // 切换流媒体地址
+    // 切换流媒体地址（按需加载，不调用 load() 以免打断 play()）
     audio.src = `/api/music/stream/${trackId}`;
     audio.play().catch(e => console.error('播放失败:', e));
     isPlaying.value = true;
