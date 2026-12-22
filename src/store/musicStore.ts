@@ -125,6 +125,20 @@ export const useMusicStore = defineStore('music', () => {
     playTrack(nextIndex);
   };
 
+  // 按歌曲 id 播放（供 AI 点歌指令使用）
+  const playById = (trackId: number): boolean => {
+    const index = playlist.value.findIndex(t => t.id === trackId);
+    if (index < 0) return false;
+    playTrack(index);
+    return true;
+  };
+
+  // 暂停播放（与 togglePlay 区分，避免重复触发）
+  const pause = () => {
+    audio.pause();
+    isPlaying.value = false;
+  };
+
   const seek = (time: number) => {
     if (time >= 0 && time <= duration.value) {
       audio.currentTime = time;
@@ -151,6 +165,8 @@ export const useMusicStore = defineStore('music', () => {
     fetchPlaylist,
     togglePlay,
     playTrack,
+    playById,
+    pause,
     nextTrack,
     seek,
     destroy,

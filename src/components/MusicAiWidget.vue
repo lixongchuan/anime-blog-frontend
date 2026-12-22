@@ -308,6 +308,45 @@ const clearChat = () => {
   ];
 };
 
+// 执行后端下发的播放指令（真实控制播放器）
+const applyAction = (action: any) => {
+  if (!action || !action.type) return;
+  try {
+    if (action.type === 'play') {
+      const tryPlay = (retries = 0) => {
+        if (musicStore.playById(action.trackId)) return;
+        // 歌单可能还没加载完，稍后重试
+        if (retries < 40) setTimeout(() => tryPlay(retries + 1), 250);
+      };
+      tryPlay();
+    } else if (action.type === 'next') {
+      if (musicStore.playlist.length > 0) musicStore.nextTrack();
+    } else if (action.type === 'pause') {
+      musicStore.pause();
+    }
+  } catch (e) {
+    console.warn('[sakura] 播放指令执行失败:', e);
+  }
+};
+
+const handleSseLine = (line: string, aiMsgIndex: number) => {
+  if (!line.startsWith('data: ')) return;
+  const dataStr = line.slice(6).trim();
+  if (!dataStr || dataStr === '[DONE]') return;
+  try {
+    const parsed = JSON.parse(dataStr);
+    if (parsed.content) {
+      chatHistory.value[aiMsgIndex].content += parsed.content;
+      scrollToBottom();
+    }
+    if (parsed.action) {
+      applyAction(parsed.action);
+    }
+  } catch (e) {
+    /* 忽略无法解析的分片 */
+  }
+};
+
 const sendMessage = async () => {
   if (!inputMessage.value.trim() || isGenerating.value) return;
 
@@ -323,54 +362,49 @@ const sendMessage = async () => {
   scrollToBottom();
 
   try {
-      // 🌟 1. 加上 API_BASE 保证路径绝对正确
-      const response = await fetch(`${API_BASE}/api/ai/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: userMsg,
-          history: chatHistory.value.slice(0, -2).map(m => ({ role: m.role, content: m.content }))
-        }),
-      });
+    const response = await fetch(`${API_BASE}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: userMsg,
+        history: chatHistory.value.slice(0, -2).map(m => ({ role: m.role, content: m.content }))
+      }),
+    });
 
-      // 🌟 2.真正的报错
-      if (!response.ok) {
-        let errorMsg = `请求失败 (状态码: ${response.status})`;
-        try {
-          // 尝试解析后端传回来的具体错误信息（比如：AI 思考时出现了问题...）
-          const errorData = await response.json();
-          if (errorData.error || errorData.message) {
-             errorMsg = errorData.error || errorData.message;
-          }
-        } catch (e) {}
-        throw new Error(errorMsg);
-      }
-    
+    if (!response.ok) {
+      let errorMsg = `请求失败 (状态码: ${response.status})`;
+      try {
+        const errorData = await response.json();
+        if (errorData.error || errorData.message) {
+          errorMsg = errorData.error || errorData.message;
+        }
+      } catch (e) {}
+      throw new Error(errorMsg);
+    }
+
     const reader = response.body?.getReader();
     const decoder = new TextDecoder('utf-8');
+    let buffer = '';
 
     if (reader) {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split('\n');
+
+        // 累积缓冲，避免 SSE 行被网络分片截断
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
         for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const dataStr = line.replace('data: ', '').trim();
-            if (dataStr === '[DONE]') continue;
-            
-            try {
-              const parsed = JSON.parse(dataStr);
-              if (parsed.content) {
-                chatHistory.value[aiMsgIndex].content += parsed.content;
-                scrollToBottom();
-              }
-            } catch (e) { }
-          }
+          handleSseLine(line.trim(), aiMsgIndex);
         }
       }
+      buffer += decoder.decode();
+      if (buffer.trim()) handleSseLine(buffer.trim(), aiMsgIndex);
+    }
+
+    if (!chatHistory.value[aiMsgIndex].content) {
+      chatHistory.value[aiMsgIndex].content = '（已执行播放指令）';
     }
   } catch (error) {
     console.error(error);

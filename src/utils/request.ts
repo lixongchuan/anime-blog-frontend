@@ -14,6 +14,22 @@ const instance = axios.create({
   timeout: 10000,
 }) as CustomAxiosInstance
 
+// 请求拦截器：自动携带管理令牌（仅当本地存有 admin_token 时）
+instance.interceptors.request.use((config) => {
+  try {
+    const token = localStorage.getItem('admin_token')
+    if (token) {
+      config.headers.set?.('X-Admin-Token', token)
+      if (!config.headers.set) {
+        ;(config.headers as any)['X-Admin-Token'] = token
+      }
+    }
+  } catch {
+    /* SSR / 隐私模式忽略 */
+  }
+  return config
+})
+
 // 响应拦截器
 instance.interceptors.response.use(
   (response: AxiosResponse<ApiResponse<any>>) => {
