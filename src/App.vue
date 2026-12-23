@@ -123,9 +123,11 @@ import MusicAiWidget from '@/components/MusicAiWidget.vue';
 
 const route = useRoute(); 
 const aiWidget = ref<InstanceType<typeof MusicAiWidget> | null>(null);
+// 路由尚未解析完成（首次挂载前）不要渲染任何全局悬浮层，避免首页先闪出导航/音乐/装饰
+const routeReady = computed(() => route.matched.length > 0);
 const isHome = computed(() => route.name === 'Home');
-// 首页首屏只展示 Hero，不渲染全局装饰层（避免打开时先闪出口红/拍立得等元素）
-const showDecor = computed(() => !route.path.startsWith('/admin') && route.name !== 'Home');
+// 首页首屏只展示 Hero，不渲染全局装饰层
+const showDecor = computed(() => routeReady.value && !route.path.startsWith('/admin') && route.name !== 'Home');
 // 首页滚动过 Hero 之后，才显示导航栏与悬浮音乐/AI 组件
 const pastHero = ref(false);
 
@@ -133,13 +135,16 @@ const pastHero = ref(false);
 // 🌟  3：添加智能隐藏导航栏逻辑
 // ===================================
 const isNavVisible = ref(true); // 控制导航栏显示状态
-const showNav = computed(() => (isHome.value ? pastHero.value : isNavVisible.value));
-const showFloating = computed(() => !isHome.value || pastHero.value);
+const showNav = computed(() => {
+  if (!routeReady.value) return false;
+  return isHome.value ? pastHero.value : isNavVisible.value;
+});
+const showFloating = computed(() => routeReady.value && (!isHome.value || pastHero.value));
 let lastScrollY = 0;            // 记录上一次的滚动位置
 
 const handleScroll = () => {
   const currentScrollY = window.scrollY;
-  pastHero.value = isHome.value && currentScrollY > window.innerHeight * 0.72;
+  pastHero.value = isHome.value && currentScrollY > window.innerHeight * 0.58;
 
   // 如果滚动到最顶部（或者 iOS 的弹性回弹），强制显示
   if (currentScrollY <= 0) {

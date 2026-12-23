@@ -191,6 +191,13 @@ onMounted(() => {
     );
     heroObserver.observe(heroRef.value);
   }
+
+  // Hero 已挂载，移除初始深色遮罩（body 恢复纸张背景，hero 自身保持深色底）
+  nextTick(() => {
+    requestAnimationFrame(() => {
+      document.documentElement.classList.remove('home-loading');
+    });
+  });
 });
 
 onBeforeUnmount(() => {
@@ -208,8 +215,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="homeRoot" class="animate-fade-in">
-    <!-- 1. 满屏首屏 Hero -->
-    <header ref="heroRef" class="home-hero relative w-full overflow-hidden">
+    <!-- 1. 满屏首屏 Hero：sticky 固定在视口，内容面板从下方滑上来覆盖 -->
+    <div class="hero-stage">
+      <header ref="heroRef" class="home-hero sticky top-0 w-full overflow-hidden">
       <div class="hero-bg absolute inset-0" :style="heroBgStyle" aria-hidden="true">
         <picture>
           <source
@@ -242,27 +250,24 @@ onBeforeUnmount(() => {
         class="hero-content relative z-10 h-full flex flex-col items-center justify-center px-6 text-center text-white"
         :style="heroContentStyle"
       >
-        <p class="hero-enter hero-delay-1 mb-5 md:mb-6 flex items-center justify-center gap-3 text-sakura/90" aria-hidden="true">
+        <p class="hero-enter hero-delay-1 mb-6 md:mb-8 flex items-center justify-center gap-3 text-sakura/90" aria-hidden="true">
           <span class="h-px w-10 md:w-14 bg-gradient-to-r from-transparent to-white/50"></span>
           <span class="text-base md:text-lg">🌸</span>
           <span class="h-px w-10 md:w-14 bg-gradient-to-l from-transparent to-white/50"></span>
         </p>
-        <h1 class="hero-enter hero-delay-2 text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-bold tracking-[0.02em] leading-tight drop-shadow-[0_6px_28px_rgba(0,0,0,0.45)]">
-          探索 <span class="text-sakura">·</span> 治愈 <span class="text-sakura">·</span> 代码
-        </h1>
-        <div class="hero-enter hero-delay-3 mt-7 md:mt-9 inline-flex items-center justify-center min-w-[290px] sm:min-w-[380px] max-w-[92vw] h-11 md:h-12 px-5 md:px-7 rounded-full bg-white/10 backdrop-blur-md border border-white/30 shadow-[0_10px_35px_rgba(0,0,0,0.25)]">
+        <h1 class="hero-enter hero-delay-2 w-[340px] md:w-[480px] max-w-[92vw] h-14 md:h-16 inline-flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/30 shadow-[0_10px_35px_rgba(0,0,0,0.25)]">
           <span class="sr-only">{{ typewriterPhrases.join('；') }}</span>
-          <span class="hero-typewriter-text inline-flex items-center justify-center font-sans text-sm md:text-base tracking-[0.12em] text-white/95" aria-hidden="true">
-            <span class="text-sakura/75 mr-1.5 md:mr-2">「</span>
+          <span class="hero-typewriter-text inline-flex items-center justify-center font-sans text-lg md:text-2xl tracking-[0.08em] text-white/95" aria-hidden="true">
+            <span class="text-sakura/80 mr-2 md:mr-3">「</span>
             <TypewriterText :phrases="typewriterPhrases" :active="heroVisible && !isScrolling" />
-            <span class="text-sakura/75 ml-1.5 md:ml-2">」</span>
+            <span class="text-sakura/80 ml-2 md:ml-3">」</span>
           </span>
-        </div>
+        </h1>
 
         <button
           type="button"
           @click="scrollToContent"
-          class="hero-enter hero-delay-4 absolute bottom-20 md:bottom-24 left-0 right-0 mx-auto w-max z-10 flex flex-col items-center gap-1 text-white/80 hover:text-white transition-colors cursor-pointer"
+          class="hero-enter hero-delay-4 absolute bottom-8 md:bottom-10 left-0 right-0 mx-auto w-max z-10 flex flex-col items-center gap-1 text-white/80 hover:text-white transition-colors cursor-pointer"
           aria-label="向下滚动查看文章"
         >
           <span class="w-px h-7 md:h-9 bg-gradient-to-b from-transparent via-white/60 to-white/20" aria-hidden="true"></span>
@@ -281,10 +286,11 @@ onBeforeUnmount(() => {
           </svg>
         </button>
       </div>
-    </header>
+      </header>
+    </div>
 
     <!-- 内容面板：向上浮起覆盖在 Hero 底部之上 -->
-    <div id="home-content" class="home-sheet relative z-20 -mt-10 md:-mt-14 scroll-mt-24">
+    <div id="home-content" class="home-sheet relative z-20 scroll-mt-24">
       <div class="max-w-5xl mx-auto px-4 pt-12 md:pt-14 space-y-12 pb-12">
 
         <!-- 2. 🌟主理人名片-->
@@ -327,7 +333,7 @@ onBeforeUnmount(() => {
               :key="article.id"
               class="reveal relative flex flex-col md:flex-row items-center gap-8 group cursor-pointer"
               :class="{ 'md:flex-row-reverse': index % 2 !== 0 }"
-              :style="{ transitionDelay: `${index * 90}ms` }"
+              :style="{ transitionDelay: `${index * 100}ms` }"
               @click="$router.push(`/article/${article.id}`)"
             >
               <div class="hidden md:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-4 rounded-full bg-paper border-4 border-sakura z-10 shadow-[0_0_10px_rgba(255,183,197,0.5)] group-hover:scale-150 transition-transform"></div>
@@ -384,8 +390,12 @@ onBeforeUnmount(() => {
 .home-hero {
   height: 100vh;
   height: 100svh;
-  min-height: 420px;
-  max-height: 1200px;
+  background-color: #140d18;
+}
+
+.hero-stage {
+  height: calc(100vh + 200px);
+  height: calc(100svh + 200px);
 }
 
 .hero-bg {
@@ -449,11 +459,23 @@ onBeforeUnmount(() => {
 
 /* 内容面板：从 Hero 底部向上浮起 */
 .home-sheet {
+  margin-top: -120px;
   background-color: #fdfbf7;
   background-image: url('/noise.png');
   background-repeat: repeat;
   border-radius: 2rem 2rem 0 0;
   box-shadow: 0 -18px 50px -24px rgba(20, 12, 26, 0.45);
+}
+
+@media (max-width: 767px) {
+  .hero-stage {
+    height: calc(100vh + 160px);
+    height: calc(100svh + 160px);
+  }
+
+  .home-sheet {
+    margin-top: -100px;
+  }
 }
 
 @media (min-width: 768px) {
@@ -465,7 +487,7 @@ onBeforeUnmount(() => {
 /* 列表进入视口时向上浮现 */
 .reveal {
   opacity: 0;
-  transform: translate3d(0, 28px, 0);
+  transform: translate3d(0, 36px, 0);
   transition:
     opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
     transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);

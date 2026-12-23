@@ -13,33 +13,35 @@ interface Petal {
   blur: number;
 }
 
-const palette = ['#FFD7E1', '#FFC2D1', '#FFB7C5', '#FFE8EE', '#FFF4F7'];
+const palette = ['#FFE3EC', '#FFC9D8', '#FFB7C5', '#FF9FBD', '#FFF0F5'];
 
-const petals: Petal[] = Array.from({ length: 18 }, (_, i) => {
+const petals: Petal[] = Array.from({ length: 34 }, (_, i) => {
   // 确定性伪随机，保证每次构建/刷新布局一致
   const rand = (seed: number) => {
     const x = Math.sin((i + 1) * seed) * 10000;
     return x - Math.floor(x);
   };
-  const duration = 10 + rand(45.164) * 9;
+  const duration = 8 + rand(45.164) * 8;
+  const size = 10 + rand(78.233) * 13;
   return {
     id: i,
     left: rand(12.9898) * 100,
-    size: 7 + rand(78.233) * 9,
+    size,
     duration,
-    delay: -rand(93.989) * 20,
-    drift: (rand(67.345) - 0.5) * 180,
-    spin: 180 + rand(34.234) * 360,
-    spinDuration: duration * 0.7,
-    opacity: 0.45 + rand(23.11) * 0.45,
+    delay: -rand(93.989) * 30,
+    drift: (rand(67.345) - 0.5) * 240,
+    spin: 240 + rand(34.234) * 420,
+    spinDuration: duration * 0.65,
+    opacity: 0.65 + rand(23.11) * 0.3,
     color: palette[i % palette.length] ?? '#FFB7C5',
-    blur: rand(5.5) > 0.75 ? 1.2 : 0,
+    // 少数花瓣虚化，形成远近层次
+    blur: rand(5.5) > 0.82 ? 0.9 : 0,
   };
 });
 </script>
 
 <template>
-  <div class="sakura-petals absolute inset-0 z-[5] overflow-hidden pointer-events-none select-none" aria-hidden="true">
+  <div class="sakura-petals absolute inset-0 z-[8] overflow-hidden pointer-events-none select-none" aria-hidden="true">
     <span
       v-for="petal in petals"
       :key="petal.id"
@@ -69,7 +71,7 @@ const petals: Petal[] = Array.from({ length: 18 }, (_, i) => {
 <style scoped>
 .petal-fall {
   position: absolute;
-  top: -8vh;
+  top: -10vh;
   will-change: transform, opacity;
   animation: petal-fall var(--fall-duration) linear var(--fall-delay) infinite;
 }
@@ -79,8 +81,9 @@ const petals: Petal[] = Array.from({ length: 18 }, (_, i) => {
   width: var(--petal-size);
   height: calc(var(--petal-size) * 0.72);
   border-radius: 100% 0 100% 0;
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 62%);
   opacity: var(--petal-opacity);
-  box-shadow: 0 0 6px rgba(255, 183, 197, 0.25);
+  box-shadow: 0 0 12px rgba(255, 183, 197, 0.75);
   animation: petal-sway var(--spin-duration) ease-in-out infinite;
 }
 
@@ -89,14 +92,14 @@ const petals: Petal[] = Array.from({ length: 18 }, (_, i) => {
     transform: translate3d(0, 0, 0);
     opacity: 0;
   }
-  8% {
+  5% {
     opacity: 1;
   }
-  85% {
+  86% {
     opacity: 1;
   }
   100% {
-    transform: translate3d(var(--drift), 118vh, 0);
+    transform: translate3d(var(--drift), 124vh, 0);
     opacity: 0;
   }
 }
@@ -106,13 +109,13 @@ const petals: Petal[] = Array.from({ length: 18 }, (_, i) => {
     transform: translateX(0) rotate(0deg);
   }
   25% {
-    transform: translateX(14px) rotate(calc(var(--spin) * 0.25));
+    transform: translateX(22px) rotate(calc(var(--spin) * 0.25));
   }
   50% {
     transform: translateX(0) rotate(calc(var(--spin) * 0.5));
   }
   75% {
-    transform: translateX(-14px) rotate(calc(var(--spin) * 0.75));
+    transform: translateX(-22px) rotate(calc(var(--spin) * 0.75));
   }
   100% {
     transform: translateX(0) rotate(var(--spin));
