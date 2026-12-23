@@ -16,9 +16,11 @@ const categories = ref<any[]>([]);
 const tags = ref<any[]>([]);
 const loading = ref(true);
 const metaReady = ref(false);
+const metaError = ref('');
 const error = ref('');
 const total = ref(0);
 const totalViews = ref(0);
+const allTotal = ref(0);
 
 const qInput = ref('');
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -38,9 +40,10 @@ const activeCategoryObj = computed(() =>
   categories.value.find((cat) => cat.name === activeCategoryName.value),
 );
 
-const allArticleCount = computed(() =>
-  categories.value.reduce((sum, cat) => sum + (Number(cat.articleCount) || 0), 0),
-);
+const allArticleCount = computed(() => {
+  if (allTotal.value > 0) return allTotal.value;
+  return categories.value.reduce((sum, cat) => sum + (Number(cat.articleCount) || 0), 0);
+});
 
 const visibleTags = computed(() =>
   [...tags.value]
@@ -83,8 +86,14 @@ const fetchArticles = async () => {
     if (activeQ.value) params.q = activeQ.value;
 
     const data: any = await request.get('/articles', { params });
+    const nextTotal = Number(data.total) || 0;
+    const maxPage = Math.max(1, Math.ceil(nextTotal / PAGE_SIZE));
+    if (currentPage.value > maxPage) {
+      updateQuery({ page: maxPage > 1 ? String(maxPage) : undefined });
+      return;
+    }
     articles.value = data.list || [];
-    total.value = Number(data.total) || 0;
+    total.value = nextTotal;
     totalViews.value = Number(data.totalViews) || 0;
   } catch (err) {
     console.error('获取文章库失败', err);
@@ -97,18 +106,25 @@ const fetchArticles = async () => {
 };
 
 const fetchMeta = async () => {
+  loading.value = true;
+  metaError.value = '';
+  error.value = '';
   try {
-    const [cats, tgs] = await Promise.all([
+    const [cats, tgs, allData] = await Promise.all([
       request.get<any[]>('/categories'),
       request.get<any[]>('/tags'),
+      request.get('/articles', { params: { pageSize: 1 } }),
     ]);
     categories.value = Array.isArray(cats) ? cats : [];
     tags.value = Array.isArray(tgs) ? tgs : [];
-  } catch (err) {
-    console.error('获取分类/标签失败', err);
-  } finally {
+    allTotal.value = Number((allData as any)?.total) || 0;
     metaReady.value = true;
     await fetchArticles();
+  } catch (err) {
+    console.error('获取分类/标签失败', err);
+    metaReady.value = false;
+    metaError.value = '分类与标签加载失败，暂时无法筛选文章。';
+    loading.value = false;
   }
 };
 
@@ -163,6 +179,11 @@ const clearFilters = () => {
 const goPage = (page: number) => {
   if (page < 1 || page > totalPages.value || page === currentPage.value) return;
   updateQuery({ page: page > 1 ? String(page) : undefined });
+};
+
+const openArticle = (article: any) => {
+  if (!article?.id) return;
+  router.push(`/article/${article.id}`);
 };
 
 const formatDate = (dateStr: string) =>
@@ -237,7 +258,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="flex flex-wrap gap-2 text-[11px] font-bold text-ink-light/75">
           <span class="rounded-full border border-sakura/25 bg-white/70 px-3 py-1.5">
-            共 {{ allArticleCount || total }} 篇卷轴
+            共 {{ allArticleCount }} 篇卷轴
           </span>
           <span class="rounded-full border border-sakura/25 bg-white/70 px-3 py-1.5">
             {{ categories.length }} 个分类
@@ -361,13 +382,13 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 错误状态 -->
-    <div v-else-if="error" class="rounded-[2rem] border border-white/70 bg-white/65 p-12 text-center">
+    <div v-else-if="error || metaError" class="rounded-[2rem] border border-white/70 bg-white/65 p-12 text-center">
       <div class="mb-3 text-5xl">🫧</div>
-      <p class="text-sm font-bold text-ink-light">{{ error }}</p>
+      <p class="text-sm font-bold text-ink-light">{{ metaError || error }}</p>
       <button
         type="button"
         class="mt-5 rounded-full border border-sakura/30 bg-sakura/10 px-5 py-2 text-xs font-bold text-sakura hover:bg-sakura hover:text-white transition-all cursor-pointer"
-        @click="fetchArticles"
+        @click="metaError ? fetchMeta() : fetchArticles()"
       >
         重新加载
       </button>
@@ -393,8 +414,13 @@ onBeforeUnmount(() => {
       <article
         v-for="article in articles"
         :key="article.id"
-        class="group relative flex flex-col overflow-hidden rounded-[1.75rem] border border-white/70 bg-white/75 p-3 shadow-[0_16px_40px_-28px_rgba(44,62,80,0.38)] transition-all duration-500 hover:-translate-y-1 hover:shadow-[0_24px_54px_-24px_rgba(255,183,197,0.55)] cursor-pointer"
-        @click="$router.push(`/article/${article.id}`)"
+        role="link"
+        tabindex="0"
+        :aria-label="`阅读文章：${article.title}`"
+        class="group relative flex flex-col overflow-hidden rounded-[1.75rem] border border-white/70 bg-white/75 p-3 shadow-[0_16px_40px_-28px_rgba(44,62,80,0.38)] transition-all duration-500 hover:-translate-y-1 hover:shadow-[0_24px_54px_-24px_rgba(255,183,197,0.55)] focus:outline-none focus-visible:ring-2 focus-visible:ring-sakura/70 focus-visible:ring-offset-2 focus-visible:ring-offset-paper cursor-pointer"
+        @click="openArticle(article)"
+        @keydown.enter="openArticle(article)"
+        @keydown.space.prevent="openArticle(article)"
       >
         <div class="relative aspect-[16/9] overflow-hidden rounded-[1.25rem] bg-lavender/25">
           <img

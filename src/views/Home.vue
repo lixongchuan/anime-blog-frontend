@@ -4,6 +4,7 @@ import request from '@/utils/request';
 import { MEDIA_BASE } from '@/config';
 import TypewriterText from '@/components/TypewriterText.vue';
 import SakuraPetals from '@/components/SakuraPetals.vue';
+import { categoryMeta } from '@/utils/categories';
 
 const articles = ref<any[]>([]);
 const loading = ref(true);
@@ -331,8 +332,11 @@ onBeforeUnmount(() => {
                       class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
                       alt="封面图"
                     />
-                    <span class="absolute top-3 left-3 px-3 py-1 bg-white/85 text-sakura rounded text-[10px] font-bold shadow-sm">
-                      {{ article.category?.name || '未分类' }}
+                    <span
+                      class="absolute top-3 left-3 inline-flex items-center gap-1 rounded bg-white/90 px-3 py-1 text-[10px] font-bold shadow-sm"
+                      :style="{ color: categoryMeta(article.category?.name).color }"
+                    >
+                      {{ categoryMeta(article.category?.name).icon }} {{ article.category?.name || '未分类' }}
                     </span>
                   </div>
                 </div>

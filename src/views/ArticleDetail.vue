@@ -29,6 +29,19 @@ const relatedArticles = ref<any[]>([]);
 
 let headingEls: HTMLElement[] = [];
 let scrollRaf = 0;
+let loadSeq = 0;
+let zoomInstance: ReturnType<typeof mediumZoom> | null = null;
+
+const detachZoom = () => {
+  if (zoomInstance) {
+    try {
+      zoomInstance.detach();
+    } catch {
+      /* ignore */
+    }
+    zoomInstance = null;
+  }
+};
 
 // ==========================================
 // 评论状态
@@ -148,10 +161,13 @@ const setupMarkdownEnhancements = () => {
   images.forEach((img) => {
     img.loading = 'lazy';
   });
+  detachZoom();
   if (images.length) {
     nextTick(() => {
       setTimeout(() => {
-        mediumZoom(images, {
+        if (markdownContainer.value !== container) return;
+        detachZoom();
+        zoomInstance = mediumZoom(images, {
           margin: 24,
           background: '#FDFBF7',
         });
@@ -167,9 +183,11 @@ const setupMarkdownEnhancements = () => {
 const fetchComments = async (id: number) => {
   try {
     const data: any = await getComments(id);
-    comments.value = data;
+    if (String(route.params.id) !== String(id)) return;
+    comments.value = Array.isArray(data) ? data : [];
   } catch (err) {
     console.error('获取评论失败', err);
+    if (String(route.params.id) === String(id)) comments.value = [];
   }
 };
 
@@ -212,7 +230,7 @@ const handleCommentSubmit = async () => {
 // ==========================================
 // 文章加载
 // ==========================================
-const fetchRelated = async (current: any) => {
+const fetchRelated = async (current: any, seq: number) => {
   if (!current?.categoryId) {
     relatedArticles.value = [];
     return;
@@ -221,15 +239,22 @@ const fetchRelated = async (current: any) => {
     const data: any = await request.get('/articles', {
       params: { categoryId: current.categoryId, pageSize: 4 },
     });
+    if (seq !== loadSeq || String(route.params.id) !== String(current.id)) return;
     relatedArticles.value = (data.list || [])
       .filter((item: any) => item.id !== current.id)
       .slice(0, 3);
   } catch (err) {
-    relatedArticles.value = [];
+    if (seq === loadSeq && String(route.params.id) === String(current.id)) {
+      relatedArticles.value = [];
+    }
   }
 };
 
 const loadArticle = async () => {
+  const seq = ++loadSeq;
+  const routeParamId = String(route.params.id);
+  const requestedId = Number(routeParamId);
+
   loading.value = true;
   error.value = '';
   article.value = null;
@@ -239,20 +264,39 @@ const loadArticle = async () => {
   headingEls = [];
   activeTocId.value = '';
   readingProgress.value = 0;
+  comments.value = [];
+  commentForm.value = { guestName: '', guestEmail: '', content: '' };
+  replyTarget.value = null;
+  expandedComments.value = [];
+  isSubmitting.value = false;
+  detachZoom();
+
+  const isStale = () => seq !== loadSeq || String(route.params.id) !== routeParamId;
 
   try {
-    const id = Number(route.params.id);
-    if (!Number.isInteger(id)) throw new Error('invalid article id');
-    const data: any = await request.get(`/articles/${id}`);
+    if (!Number.isInteger(requestedId)) throw new Error('invalid article id');
+    const data: any = await request.get(`/articles/${requestedId}`);
+    if (isStale()) return;
     article.value = data;
     htmlContent.value = renderMarkdown(data.content || '');
-    await fetchComments(id);
+
+    let commentData: any[] = [];
+    try {
+      commentData = (await getComments(requestedId)) as any;
+    } catch (commentErr) {
+      console.error('获取评论失败', commentErr);
+    }
+    if (isStale()) return;
+    comments.value = Array.isArray(commentData) ? commentData : [];
+
     loading.value = false;
     await nextTick();
+    if (isStale()) return;
     setupMarkdownEnhancements();
-    fetchRelated(data);
+    fetchRelated(data, seq);
     updateScrollState();
   } catch (err) {
+    if (isStale()) return;
     console.error('获取文章失败', err);
     error.value = '这篇文章像风一样飘走了，可能已经被移走。';
     loading.value = false;
@@ -272,6 +316,8 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  loadSeq += 1;
+  detachZoom();
   window.removeEventListener('scroll', onScroll);
   if (scrollRaf) cancelAnimationFrame(scrollRaf);
 });
