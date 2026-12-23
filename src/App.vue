@@ -144,7 +144,7 @@ let lastScrollY = 0;            // 记录上一次的滚动位置
 
 const handleScroll = () => {
   const currentScrollY = window.scrollY;
-  pastHero.value = isHome.value && currentScrollY > window.innerHeight * 0.58;
+  pastHero.value = isHome.value && currentScrollY > window.innerHeight * 0.5;
 
   // 如果滚动到最顶部（或者 iOS 的弹性回弹），强制显示
   if (currentScrollY <= 0) {

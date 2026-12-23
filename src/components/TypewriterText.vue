@@ -123,11 +123,4 @@ onBeforeUnmount(() => {
     opacity: 0;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .typewriter-cursor {
-    animation: none;
-    opacity: 1;
-  }
-}
 </style>
