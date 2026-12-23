@@ -25,12 +25,12 @@
       <!-- 2. 右侧：【双胶带固定的拍立得】 -->
       <div class="hidden xl:block absolute right-12 top-28">
         <div class="relative w-48 bg-[#FCFCFC] p-3 pb-12 shadow-[10px_15px_30px_rgba(0,0,0,0.15)] border border-gray-200 rounded-sm rotate-2">
-          <div class="absolute -top-4 -left-4 w-20 h-6 bg-sakura/60 backdrop-blur-sm -rotate-12 shadow-sm border-x border-white/40 flex items-center justify-center">
+          <div class="absolute -top-4 -left-4 w-20 h-6 bg-sakura/70 -rotate-12 shadow-sm border-x border-white/40 flex items-center justify-center">
             <div class="w-full h-[1px] bg-white/20"></div>
           </div>
-          <div class="absolute -bottom-2 -right-6 w-16 h-6 bg-lavender/80 backdrop-blur-sm rotate-45 shadow-sm border-x border-white/40"></div>
+          <div class="absolute -bottom-2 -right-6 w-16 h-6 bg-lavender/90 rotate-45 shadow-sm border-x border-white/40"></div>
           <div class="w-full h-40 bg-gray-200 overflow-hidden rounded-sm relative shadow-inner">
-             <img src="\fengmian\8.png" class="w-full h-full object-cover grayscale-[0.1] contrast-110" />
+             <img src="/fengmian/8.png" class="w-full h-full object-cover grayscale-[0.1] contrast-110" />
              <div class="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-transparent"></div>
           </div>
           <div class="mt-4 text-center text-ink-main/60 text-xs font-bold font-sans tracking-wide italic">
@@ -44,7 +44,7 @@
         <div class="absolute w-24 h-0.5 bg-gray-300/60 shadow-sm rotate-[10deg] -z-10"></div>
         <div class="relative flex items-end drop-shadow-[10px_12px_15px_rgba(0,0,0,0.12)] transition-transform duration-700 group-hover:scale-105">
           <div class="w-8 h-20 bg-gradient-to-b from-[#F9E27E] via-[#D4AF37] to-[#8C6D1F] rounded-sm relative overflow-hidden border border-white/20">
-             <div class="absolute inset-x-0 top-1/2 -translate-y-1/2 h-8 bg-sakura/80 border-y border-white/30 backdrop-blur-sm"></div>
+             <div class="absolute inset-x-0 top-1/2 -translate-y-1/2 h-8 bg-sakura/80 border-y border-white/30"></div>
              <div class="absolute inset-y-0 left-1 w-1.5 bg-white/20 blur-[0.5px]"></div>
           </div>
           <div class="w-6 h-10 -ml-7 mb-16 relative">
@@ -59,8 +59,7 @@
         <div class="absolute -bottom-4 left-10 w-24 h-6 bg-black/10 rounded-full blur-xl -z-20"></div>
       </div>
 
-      <!-- 4. 全局：纸张纹理 -->
-      <div class="absolute inset-0 opacity-[0.03] pointer-events-none" style="background-image: url(&quot;data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.6'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E&quot;);"></div>    
+      <!-- 4. 全局：纸张纹理（已改为 body 上的 PNG 平铺，不再叠加 SVG 滤镜层） -->
     </div>
 
     <!-- 🌟 顶部导航栏添加动态隐藏类和过渡动画 -->
@@ -69,7 +68,7 @@
       :class="isNavVisible ? 'translate-y-0' : '-translate-y-full'"
     >
       <!-- 内部开启 pointer-events-auto 让按钮可点，外部 none 让穿透的区域不挡底下的点击 -->
-      <div class="glass-card max-w-5xl mx-auto flex justify-between items-center px-6 py-3 pointer-events-auto shadow-sm border-white/60">
+      <div class="glass-nav max-w-5xl mx-auto flex justify-between items-center px-6 py-3 pointer-events-auto shadow-sm border-white/60">
         <router-link to="/" class="group flex items-center gap-2">
           <span class="text-2xl group-hover:rotate-12 transition-transform duration-300">🌸</span>
           <span class="font-bold text-lg group-hover:text-sakura transition-colors">我的二次元小屋</span>
@@ -98,7 +97,7 @@
 
   </div>
   
-  <footer class="py-6 text-center text-ink-light/50 text-[11px] relative z-10 border-t border-sakura/10 bg-paper/50 backdrop-blur-sm mt-auto">
+  <footer class="py-6 text-center text-ink-light/50 text-[11px] relative z-10 border-t border-sakura/10 bg-paper/70 mt-auto">
     <p>© {{ new Date().getFullYear() }} 🌸 我的二次元数字小屋 | 心之所向，皆是星光</p>
     <p class="mt-1"><a href="#" class="hover:text-sakura transition-colors">萌ICP备2023xxxx号</a></p>
   </footer>

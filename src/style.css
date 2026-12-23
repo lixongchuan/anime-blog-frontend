@@ -4,9 +4,10 @@
 
 @layer base {
   body {
-    /* 使用我们在 tailwind config 里定义的 paper 颜色，并叠加极其轻微的 SVG 噪点背景 */
+    /* 使用我们在 tailwind config 里定义的 paper 颜色，并叠加预渲染的 PNG 噪点纹理（避免运行时 SVG feTurbulence 滤镜重光栅化） */
     background-color: theme('colors.paper');
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.03'/%3E%3C/svg%3E");
+    background-image: url("/noise.png");
+    background-repeat: repeat;
     
     color: theme('colors.ink-main');
     /* 让字体渲染更平滑 */
@@ -41,15 +42,20 @@
 }
 
 @layer components {
-  /* 预设一个全局可用的玻璃拟态卡片类 */
+  /* 内容卡片：不使用 backdrop-filter，避免滚动时每帧重新计算模糊 */
   .glass-card {
+    @apply bg-white/80 border border-white/50 rounded-soft shadow-glass;
+  }
+
+  /* 仅用于固定导航栏等小面积悬浮层，保留毛玻璃效果 */
+  .glass-nav {
     @apply bg-white/60 backdrop-blur-[12px] border border-white/40 rounded-soft shadow-glass;
   }
 }
 
 /* ================== Markdown 自定义气泡样式 ================== */
 .custom-chat-bubble {
-  @apply flex gap-4 my-6 p-4 rounded-softer bg-white/50 backdrop-blur-sm border border-white shadow-sm items-start max-w-2xl;
+  @apply flex gap-4 my-6 p-4 rounded-softer bg-white/80 border border-white shadow-sm items-start max-w-2xl;
   transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
 .custom-chat-bubble:hover {
@@ -75,7 +81,6 @@
 .medium-zoom-overlay {
   background: theme('colors.paper') !important; /* 让放大时的背景与你的主题纸张色一致 */
   opacity: 0.95 !important;
-  backdrop-filter: blur(5px);
 }
 .medium-zoom-image--opened {
   z-index: 100 !important; /* 确保放大图片在最顶层 */

@@ -62,12 +62,12 @@ onMounted(fetchArticles);
     
     <!-- 1. 沉浸式头图  -->
     <header class="relative w-full h-[360px] md:h-[420px] rounded-soft overflow-hidden shadow-sakura-soft group">
-      <div class="absolute inset-0 bg-cover bg-center transition-transform duration-1000 group-hover:scale-105" style="background-image: url('/fengmian/9.jpg');"></div>
+      <div class="absolute inset-0 bg-cover bg-center transition-transform duration-1000 group-hover:scale-105" style="background-image: url('/fengmian/9-hero.webp');"></div>
 
       <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent flex flex-col items-center justify-center text-white">
         <!-- 字体加大，增加阴影 -->
         <h1 class="text-4xl md:text-5xl font-bold tracking-tight drop-shadow-[0_4px_8px_rgba(0,0,0,0.5)] animate-fade-in">探索 · 治愈 · 代码</h1>
-        <div class="mt-6 glass-card border-none bg-white/20 backdrop-blur-md px-8 py-2 rounded-full shadow-lg">
+        <div class="mt-6 glass-card border-none bg-white/25 px-8 py-2 rounded-full shadow-lg">
           <span class="font-sans text-sm md:text-base tracking-widest text-white drop-shadow-md">「 纸张的温度，代码的诗意 」</span>
         </div>
       </div>
@@ -131,7 +131,7 @@ onMounted(fetchArticles);
                 alt="封面图"
               />
               
-              <span class="absolute top-3 left-3 px-3 py-1 bg-white/80 backdrop-blur-sm text-sakura rounded text-[10px] font-bold shadow-sm">
+              <span class="absolute top-3 left-3 px-3 py-1 bg-white/85 text-sakura rounded text-[10px] font-bold shadow-sm">
                 {{ article.category?.name || '未分类' }}
               </span>
             </div>

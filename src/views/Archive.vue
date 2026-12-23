@@ -70,7 +70,7 @@ onMounted(fetchArticles);
         <input 
           v-model="searchQuery"
           type="text" 
-          class="w-full bg-white/60 backdrop-blur-md border-2 border-sakura/20 text-ink-main text-sm rounded-full focus:ring-4 focus:ring-sakura/20 focus:border-sakura block pl-12 p-3.5 outline-none transition-all shadow-sm placeholder:text-ink-light/50 font-medium" 
+          class="w-full bg-white/80 border-2 border-sakura/20 text-ink-main text-sm rounded-full focus:ring-4 focus:ring-sakura/20 focus:border-sakura block pl-12 p-3.5 outline-none transition-all shadow-sm placeholder:text-ink-light/50 font-medium" 
           placeholder="输入卷轴名称进行施法检索..."
         >
       </div>
@@ -106,7 +106,7 @@ onMounted(fetchArticles);
             alt="文章封面"
           />
           <!-- 移动端显示的分类角标 -->
-          <span class="md:hidden absolute top-2 left-2 px-2 py-0.5 bg-white/80 backdrop-blur-sm text-sakura rounded text-[10px] font-bold shadow-sm">
+          <span class="md:hidden absolute top-2 left-2 px-2 py-0.5 bg-white/85 text-sakura rounded text-[10px] font-bold shadow-sm">
             {{ article.category?.name || '未分类' }}
           </span>
         </div>

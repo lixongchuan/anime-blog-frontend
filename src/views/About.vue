@@ -137,7 +137,7 @@ const friends = ref([
         <!-- 申请友链的占位卡片 -->
         <a 
           href="mailto:lixongchuan@outlook.com?subject=申请友链" 
-          class="glass-card p-4 flex items-center gap-4 hover:-translate-y-1 transition-all group border-2 border-dashed border-sakura/30 hover:border-sakura/80 bg-white/30"
+          class="glass-card p-4 flex items-center gap-4 hover:-translate-y-1 transition-all group border-2 border-dashed border-sakura/30 hover:border-sakura/80 bg-white/60"
         >
           <div class="w-14 h-14 rounded-full border-2 border-dashed border-sakura/40 flex items-center justify-center text-sakura/50 text-xl group-hover:text-sakura transition-colors bg-sakura/5">
             +
