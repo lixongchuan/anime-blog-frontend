@@ -11,23 +11,21 @@ const props = withDefaults(
     active?: boolean;
   }>(),
   {
-    typeSpeed: 95,
+    typeSpeed: 105,
     deleteSpeed: 45,
-    holdTime: 1900,
-    startDelay: 550,
+    holdTime: 2100,
+    startDelay: 600,
     active: true,
   },
 );
 
 const text = ref('');
-const reducedMotion = ref(false);
 
 let timer: number | null = null;
 let phraseIndex = 0;
 let charIndex = 0;
 let deleting = false;
 let destroyed = false;
-let motionQuery: MediaQueryList | null = null;
 
 const stopTimer = () => {
   if (timer !== null) {
@@ -40,12 +38,12 @@ const toChars = (value: string) => Array.from(value);
 
 const schedule = (delay: number) => {
   stopTimer();
-  if (destroyed || !props.active || reducedMotion.value || props.phrases.length === 0) return;
+  if (destroyed || !props.active || props.phrases.length === 0) return;
   timer = window.setTimeout(step, delay);
 };
 
 const step = () => {
-  if (destroyed || !props.active || reducedMotion.value) return;
+  if (destroyed || !props.active) return;
 
   const phrase = props.phrases[phraseIndex] ?? '';
   const chars = toChars(phrase);
@@ -76,43 +74,8 @@ const step = () => {
   }
 };
 
-const showStatic = () => {
-  stopTimer();
-  text.value = props.phrases[0] ?? '';
-};
-
-const start = (delay: number) => {
-  if (reducedMotion.value) {
-    showStatic();
-    return;
-  }
-  if (props.phrases.length === 0) return;
-  phraseIndex = 0;
-  charIndex = 0;
-  deleting = false;
-  text.value = '';
-  schedule(delay);
-};
-
-const onMotionChange = (event: MediaQueryListEvent) => {
-  reducedMotion.value = event.matches;
-  if (event.matches) {
-    showStatic();
-  } else {
-    start(250);
-  }
-};
-
 onMounted(() => {
-  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  reducedMotion.value = motionQuery.matches;
-  motionQuery.addEventListener('change', onMotionChange);
-
-  if (reducedMotion.value) {
-    showStatic();
-  } else {
-    schedule(props.startDelay);
-  }
+  schedule(props.startDelay);
 });
 
 watch(
@@ -120,8 +83,6 @@ watch(
   (isActive) => {
     if (!isActive) {
       stopTimer();
-    } else if (reducedMotion.value) {
-      showStatic();
     } else {
       schedule(180);
     }
@@ -131,7 +92,6 @@ watch(
 onBeforeUnmount(() => {
   destroyed = true;
   stopTimer();
-  motionQuery?.removeEventListener('change', onMotionChange);
 });
 </script>
 
@@ -166,8 +126,8 @@ onBeforeUnmount(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .typewriter-cursor {
-    display: none;
     animation: none;
+    opacity: 1;
   }
 }
 </style>

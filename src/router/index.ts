@@ -54,13 +54,15 @@ const router = createRouter({
   // 采用 History 模式
   history: createWebHistory(),
   routes,
-  // 核心体验：每次路由跳转，页面平滑滚动回顶部
+  // 核心体验：每次路由跳转，页面平滑滚动回顶部；进入首页时直接回到顶部全景展示 Hero
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
       return savedPosition;
-    } else {
-      return { top: 0, behavior: 'smooth' };
     }
+    if (to.name === 'Home') {
+      return { top: 0 };
+    }
+    return { top: 0, behavior: 'smooth' };
   }
 });
 

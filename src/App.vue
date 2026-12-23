@@ -3,8 +3,8 @@
     
     <!-- 🌸 物理实体装饰层  -->
     <div 
-      v-show="!route.path.startsWith('/admin')" 
-      class="fixed inset-0 pointer-events-none z-0 overflow-hidden transition-opacity duration-500"
+      v-if="showDecor"
+      class="fixed inset-0 pointer-events-none z-0 overflow-hidden"
     >
       
       <!-- 1. 左侧：【实体序列吊牌】 -->
@@ -65,7 +65,8 @@
     <!-- 🌟 顶部导航栏添加动态隐藏类和过渡动画 -->
     <nav 
       class="fixed top-0 w-full z-40 p-4 pointer-events-none transition-transform duration-500 ease-in-out"
-      :class="isNavVisible ? 'translate-y-0' : '-translate-y-full'"
+      :class="showNav ? 'translate-y-0' : '-translate-y-full'"
+      :aria-hidden="!showNav"
     >
       <!-- 内部开启 pointer-events-auto 让按钮可点，外部 none 让穿透的区域不挡底下的点击 -->
       <div class="glass-nav max-w-5xl mx-auto flex justify-between items-center px-6 py-3 pointer-events-auto shadow-sm border-white/60">
@@ -104,7 +105,13 @@
     <p>© {{ new Date().getFullYear() }} 🌸 我的二次元数字小屋 | 心之所向，皆是星光</p>
     <p class="mt-1"><a href="#" class="hover:text-sakura transition-colors">萌ICP备2023xxxx号</a></p>
   </footer>
-  <MusicAiWidget ref="aiWidget" />
+  <div
+    class="transition-opacity duration-500"
+    :class="showFloating ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'"
+    :aria-hidden="!showFloating"
+  >
+    <MusicAiWidget ref="aiWidget" />
+  </div>
     
 </template>
 
@@ -117,15 +124,22 @@ import MusicAiWidget from '@/components/MusicAiWidget.vue';
 const route = useRoute(); 
 const aiWidget = ref<InstanceType<typeof MusicAiWidget> | null>(null);
 const isHome = computed(() => route.name === 'Home');
+// 首页首屏只展示 Hero，不渲染全局装饰层（避免打开时先闪出口红/拍立得等元素）
+const showDecor = computed(() => !route.path.startsWith('/admin') && route.name !== 'Home');
+// 首页滚动过 Hero 之后，才显示导航栏与悬浮音乐/AI 组件
+const pastHero = ref(false);
 
 // ===================================
 // 🌟  3：添加智能隐藏导航栏逻辑
 // ===================================
 const isNavVisible = ref(true); // 控制导航栏显示状态
+const showNav = computed(() => (isHome.value ? pastHero.value : isNavVisible.value));
+const showFloating = computed(() => !isHome.value || pastHero.value);
 let lastScrollY = 0;            // 记录上一次的滚动位置
 
 const handleScroll = () => {
   const currentScrollY = window.scrollY;
+  pastHero.value = isHome.value && currentScrollY > window.innerHeight * 0.72;
 
   // 如果滚动到最顶部（或者 iOS 的弹性回弹），强制显示
   if (currentScrollY <= 0) {
@@ -150,6 +164,7 @@ const handleScroll = () => {
 // 挂载时添加监听器 
 onMounted(() => {
   window.addEventListener('scroll', handleScroll, { passive: true });
+  handleScroll();
 });
 
 // 卸载时移除监听器，防止内存泄漏
