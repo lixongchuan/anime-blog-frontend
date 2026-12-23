@@ -1,10 +1,40 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
 import request from '@/utils/request';
 import { MEDIA_BASE } from '@/config'
+import TypewriterText from '@/components/TypewriterText.vue';
 
 const articles = ref<any[]>([]);
 const loading = ref(true);
+
+const heroRef = ref<HTMLElement | null>(null);
+const heroVisible = ref(true);
+const isScrolling = ref(false);
+let heroObserver: IntersectionObserver | null = null;
+let scrollTimer: number | null = null;
+
+const handleScroll = () => {
+  isScrolling.value = true;
+  if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+  scrollTimer = window.setTimeout(() => {
+    isScrolling.value = false;
+    scrollTimer = null;
+  }, 180);
+};
+
+const typewriterPhrases = [
+  '纸张的温度，代码的诗意',
+  '记录全栈开发的打怪日常',
+  '收藏治愈系音乐与生活碎片',
+  '欢迎来到我的二次元小屋',
+];
+
+const scrollToContent = () => {
+  const target = document.getElementById('home-content');
+  if (!target) return;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+};
 
 // 🌸 引用本地 /public/fengmian 目录下的图片
 const defaultCovers = [
@@ -54,26 +84,104 @@ const getArticleSummary = (article: any) => {
   return '魔法使太忙啦，还没有为这篇文章施展摘要提取魔法。但点开看看，里面一定藏着治愈的星光... ✨';
 };
 
-onMounted(fetchArticles);
+onMounted(() => {
+  fetchArticles();
+  window.addEventListener('scroll', handleScroll, { passive: true });
+
+  if ('IntersectionObserver' in window && heroRef.value) {
+    heroObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) heroVisible.value = entry.isIntersecting;
+      },
+      { threshold: 0 },
+    );
+    heroObserver.observe(heroRef.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', handleScroll);
+  if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+  heroObserver?.disconnect();
+  heroObserver = null;
+});
 </script>
 
 <template>
-  <div class="space-y-12 pb-12 animate-fade-in">
-    
-    <!-- 1. 沉浸式头图  -->
-    <header class="relative w-full h-[360px] md:h-[420px] rounded-soft overflow-hidden shadow-sakura-soft group">
-      <div class="absolute inset-0 bg-cover bg-center transition-transform duration-1000 group-hover:scale-105" style="background-image: url('/fengmian/9-hero.webp');"></div>
+  <div class="animate-fade-in">
+    <!-- 1. 满屏首屏 Hero -->
+    <header ref="heroRef" class="home-hero relative w-full overflow-hidden rounded-b-[2rem] md:rounded-b-[3rem] shadow-[0_24px_60px_-24px_rgba(44,62,80,0.35)]">
+      <picture>
+        <source
+          media="(max-width: 767px)"
+          type="image/webp"
+          srcset="/hero/hero-mobile-720.webp 720w, /hero/hero-mobile-1080.webp 1080w"
+          sizes="100vw"
+        />
+        <source
+          media="(min-width: 768px)"
+          type="image/webp"
+          srcset="/hero/hero-desktop-1280.webp 1280w, /hero/hero-desktop-1920.webp 1920w"
+          sizes="100vw"
+        />
+        <img
+          src="/hero/hero-desktop-1280.webp"
+          alt=""
+          aria-hidden="true"
+          fetchpriority="high"
+          decoding="async"
+          class="hero-image absolute inset-0 w-full h-full object-cover object-center select-none"
+        />
+      </picture>
 
-      <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent flex flex-col items-center justify-center text-white">
-        <!-- 字体加大，增加阴影 -->
-        <h1 class="text-4xl md:text-5xl font-bold tracking-tight drop-shadow-[0_4px_8px_rgba(0,0,0,0.5)] animate-fade-in">探索 · 治愈 · 代码</h1>
-        <div class="mt-6 glass-card border-none bg-white/25 px-8 py-2 rounded-full shadow-lg">
-          <span class="font-sans text-sm md:text-base tracking-widest text-white drop-shadow-md">「 纸张的温度，代码的诗意 」</span>
+      <div class="hero-scrim absolute inset-0" aria-hidden="true"></div>
+
+      <div class="relative z-10 h-full flex flex-col items-center justify-center px-6 text-center text-white">
+        <p class="hero-enter hero-delay-1 inline-flex items-center gap-3 font-sans text-[11px] md:text-xs tracking-[0.35em] text-white/85 mb-4 md:mb-5">
+          <span class="hidden sm:block h-px w-8 md:w-12 bg-gradient-to-r from-transparent to-white/50" aria-hidden="true"></span>
+          <span>🌸 我的二次元小屋</span>
+          <span class="hidden sm:block h-px w-8 md:w-12 bg-gradient-to-l from-transparent to-white/50" aria-hidden="true"></span>
+        </p>
+        <h1 class="hero-enter hero-delay-2 text-4xl sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-bold tracking-[0.02em] leading-tight drop-shadow-[0_6px_28px_rgba(0,0,0,0.45)]">
+          探索 <span class="text-sakura">·</span> 治愈 <span class="text-sakura">·</span> 代码
+        </h1>
+        <div class="hero-enter hero-delay-3 mt-7 md:mt-9 inline-flex items-center justify-center min-w-[290px] sm:min-w-[380px] max-w-[92vw] h-11 md:h-12 px-5 md:px-7 rounded-full bg-white/10 backdrop-blur-md border border-white/30 shadow-[0_10px_35px_rgba(0,0,0,0.25)]">
+          <span class="sr-only">{{ typewriterPhrases.join('；') }}</span>
+          <span class="hero-typewriter-text inline-flex items-center justify-center font-sans text-sm md:text-base tracking-[0.12em] text-white/95" aria-hidden="true">
+            <span class="text-sakura/75 mr-1.5 md:mr-2">「</span>
+            <TypewriterText :phrases="typewriterPhrases" :active="heroVisible && !isScrolling" />
+            <span class="text-sakura/75 ml-1.5 md:ml-2">」</span>
+          </span>
         </div>
       </div>
+
+      <button
+        type="button"
+        @click="scrollToContent"
+        class="hero-enter hero-delay-4 absolute bottom-6 md:bottom-8 left-0 right-0 mx-auto w-max z-10 flex flex-col items-center gap-1 text-white/80 hover:text-white transition-colors cursor-pointer"
+        aria-label="向下滚动查看文章"
+      >
+        <span class="w-px h-7 md:h-9 bg-gradient-to-b from-transparent via-white/60 to-white/20" aria-hidden="true"></span>
+        <span class="font-sans text-[10px] md:text-xs tracking-[0.35em]">向下滚动</span>
+        <svg
+          class="w-5 h-5 motion-safe:animate-bounce"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
     </header>
 
-    <!-- 2. 🌟主理人名片-->
+    <div id="home-content" class="max-w-5xl mx-auto px-4 pt-12 space-y-12 pb-12 scroll-mt-24">
+
+      <!-- 2. 🌟主理人名片-->
     <section class="glass-card p-6 md:p-8 flex flex-col md:flex-row items-center gap-6 shadow-sm relative overflow-hidden">
       <!-- 装饰背景 -->
       <div class="absolute -right-10 -top-10 text-9xl opacity-5 select-none pointer-events-none">🌸</div>
@@ -167,5 +275,82 @@ onMounted(fetchArticles);
       </div>
     </section>
 
+    </div>
   </div>
 </template>
+
+<style scoped>
+.home-hero {
+  height: 100vh;
+  height: 100svh;
+  min-height: 420px;
+  max-height: 1200px;
+}
+
+.hero-scrim {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(18, 12, 26, 0.3) 0%, rgba(18, 12, 26, 0.47) 100%),
+    linear-gradient(180deg, rgba(8, 6, 12, 0.46) 0%, rgba(8, 6, 12, 0.26) 40%, rgba(8, 6, 12, 0.64) 100%);
+}
+
+.hero-image {
+  animation: hero-image-in 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes hero-image-in {
+  from {
+    transform: scale(1.06);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.hero-typewriter-text {
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
+.hero-enter {
+  opacity: 0;
+  animation: hero-fade-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.hero-delay-1 {
+  animation-delay: 0.1s;
+}
+
+.hero-delay-2 {
+  animation-delay: 0.22s;
+}
+
+.hero-delay-3 {
+  animation-delay: 0.38s;
+}
+
+.hero-delay-4 {
+  animation-delay: 0.55s;
+}
+
+@keyframes hero-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .hero-image {
+    animation: none;
+  }
+}
+</style>

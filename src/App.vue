@@ -87,9 +87,12 @@
     </nav>
 
     <!-- 2. 路由-->
-    <main class="pt-24 pb-12 max-w-5xl mx-auto px-4 min-h-[calc(100vh-80px)] relative z-10 flex flex-col">
+    <main
+      class="pb-12 relative z-10 flex flex-col min-h-[calc(100vh-80px)]"
+      :class="isHome ? '' : 'pt-24 max-w-5xl mx-auto px-4'"
+    >
       <router-view v-slot="{ Component }">
-        <transition :name="route.path.startsWith('/admin') ? 'fade' : 'fade-slide'" mode="out-in">
+        <transition :name="route.name === 'Home' || route.path.startsWith('/admin') ? 'fade' : 'fade-slide'" mode="out-in">
           <component :is="Component" class="flex-1" />
         </transition>
       </router-view>
@@ -107,12 +110,13 @@
 
 <script setup lang="ts">
 // 🌟 引入 onMounted 和 onUnmounted 钩子
-import { ref, onMounted, onUnmounted } from 'vue';
+import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router'; 
 import MusicAiWidget from '@/components/MusicAiWidget.vue'; 
 
 const route = useRoute(); 
 const aiWidget = ref<InstanceType<typeof MusicAiWidget> | null>(null);
+const isHome = computed(() => route.name === 'Home');
 
 // ===================================
 // 🌟  3：添加智能隐藏导航栏逻辑
