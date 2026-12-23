@@ -1,303 +1,804 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import request from '@/utils/request';
 import { renderMarkdown } from '@/utils/markdown';
 import mediumZoom from 'medium-zoom';
-import { getComments, submitComment } from '@/utils/api';
-import { MEDIA_BASE } from '@/config'
+import { getComments } from '@/utils/api';
+import { MEDIA_BASE } from '@/config';
+import { categoryMeta, getArticleCoverUrl, resolveMediaUrl } from '@/utils/categories';
 
-
+interface TocItem {
+  id: string;
+  text: string;
+  level: number;
+}
 
 const route = useRoute();
+
 const article = ref<any>(null);
 const htmlContent = ref('');
 const loading = ref(true);
-
-// 定义一个 ref 用于获取渲染完毕的 DOM 容器
+const error = ref('');
 const markdownContainer = ref<HTMLElement | null>(null);
 
-const fetchArticleDetail = async () => {
-  try {
-    const id = Number(route.params.id);
-    const data: any = await request.get(`/articles/${id}`);
-    article.value = data;
-    await fetchComments(id);
-    htmlContent.value = renderMarkdown(data.content);
+const tocItems = ref<TocItem[]>([]);
+const activeTocId = ref('');
+const readingProgress = ref(0);
+const relatedArticles = ref<any[]>([]);
 
-    // 两次 DOM 更新循环
-    nextTick(() => {
-      setTimeout(() => {
-        if (markdownContainer.value) {
-          // 获取这个容器内部的 img
-          const images = markdownContainer.value.querySelectorAll('img');
-          if (images.length > 0) {
-            mediumZoom(images, {
-              margin: 24,
-              background: '#FDFBF7', // 纸张纹理底色
-            });
-          }
-        }
-      }, 100); // 轻微延迟，防止大图片未渲染出占位
-    });
+let headingEls: HTMLElement[] = [];
+let scrollRaf = 0;
 
-  } catch (error) {
-    console.error('获取文章失败', error);
-  } finally {
-    loading.value = false;
-  }
-};
-
-const formatDate = (dateStr: string) => {
-  return new Date(dateStr).toLocaleDateString('zh-CN', {
-    year: 'numeric', month: 'long', day: 'numeric'
-  });
-};
-
-onMounted(fetchArticleDetail);
-
-
-// 评论区状态
+// ==========================================
+// 评论状态
+// ==========================================
 const comments = ref<any[]>([]);
 const commentForm = ref({ guestName: '', guestEmail: '', content: '' });
 const isSubmitting = ref(false);
-const replyTarget = ref<{ id: number, name: string } | null>(null);
-const expandedComments = ref<number[]>([]); // 记录哪些父评论被展开了
+const replyTarget = ref<{ id: number; name: string } | null>(null);
+const expandedComments = ref<number[]>([]);
 
-// --- 新增：处理回复点击 ---
+const mediaUrl = (url?: string | null) => resolveMediaUrl(url, MEDIA_BASE);
+
+const catMeta = computed(() => categoryMeta(article.value?.category?.name));
+
+const categoryArchiveLink = computed(() => {
+  const name = article.value?.category?.name;
+  return name ? { path: '/archive', query: { category: name } } : { path: '/archive' };
+});
+
+const readingMinutes = computed(() => {
+  const content = article.value?.content || '';
+  const zh = (content.match(/[\u4e00-\u9fff]/g) || []).length;
+  const en = (content.match(/[A-Za-z0-9]+/g) || []).length;
+  return Math.max(1, Math.ceil(zh / 400 + en / 200));
+});
+
+const showHeaderCover = computed(() => {
+  const cover = article.value?.coverUrl;
+  if (!cover) return false;
+  return !(article.value?.content || '').includes(cover);
+});
+
+const headerCoverUrl = computed(() => mediaUrl(article.value?.coverUrl));
+
+const formatDate = (dateStr: string) =>
+  new Date(dateStr).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+
+const relatedCover = (item: any) => getArticleCoverUrl(item, MEDIA_BASE);
+
+// ==========================================
+// TOC / 阅读进度 / 图片缩放
+// ==========================================
+const updateScrollState = () => {
+  const doc = document.documentElement;
+  const max = doc.scrollHeight - window.innerHeight;
+  readingProgress.value = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+
+  if (headingEls.length) {
+    let current = '';
+    for (const el of headingEls) {
+      if (el.getBoundingClientRect().top <= 150) current = el.id;
+      else break;
+    }
+    activeTocId.value = current || headingEls[0].id;
+  }
+};
+
+const onScroll = () => {
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    updateScrollState();
+  });
+};
+
+const scrollToHeading = (id: string) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+const scrollToTop = () => {
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+const setupMarkdownEnhancements = () => {
+  const container = markdownContainer.value;
+  if (!container) return;
+
+  const headings = Array.from(container.querySelectorAll<HTMLElement>('h2, h3'));
+  headingEls = [];
+  const items: TocItem[] = [];
+  headings.forEach((el, index) => {
+    if (el.closest('.custom-chat-bubble')) return;
+    const text = (el.textContent || '').trim();
+    if (!text) return;
+    const id = `article-heading-${index}`;
+    el.id = id;
+    headingEls.push(el);
+    items.push({ id, text, level: el.tagName.toLowerCase() === 'h2' ? 2 : 3 });
+  });
+  tocItems.value = items;
+
+  container.querySelectorAll('pre').forEach((pre) => {
+    if (pre.querySelector('.code-copy-btn')) return;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'code-copy-btn';
+    button.textContent = '复制';
+    button.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      const code = pre.querySelector('code')?.textContent || pre.textContent || '';
+      try {
+        await navigator.clipboard.writeText(code);
+        button.textContent = '已复制';
+        setTimeout(() => {
+          button.textContent = '复制';
+        }, 1500);
+      } catch {
+        button.textContent = '复制失败';
+      }
+    });
+    pre.appendChild(button);
+  });
+
+  const images = container.querySelectorAll<HTMLImageElement>('img');
+  images.forEach((img) => {
+    img.loading = 'lazy';
+  });
+  if (images.length) {
+    nextTick(() => {
+      setTimeout(() => {
+        mediumZoom(images, {
+          margin: 24,
+          background: '#FDFBF7',
+        });
+      }, 100);
+    });
+  }
+  nextTick(updateScrollState);
+};
+
+// ==========================================
+// 评论逻辑（保持原有功能）
+// ==========================================
+const fetchComments = async (id: number) => {
+  try {
+    const data: any = await getComments(id);
+    comments.value = data;
+  } catch (err) {
+    console.error('获取评论失败', err);
+  }
+};
+
 const handleReply = (comment: any) => {
   replyTarget.value = { id: comment.id, name: comment.guestName };
-  // 平滑滚动到评论框位置
   document.getElementById('comment-form-section')?.scrollIntoView({ behavior: 'smooth' });
 };
 
-// --- 新增：切换折叠状态 ---
 const toggleExpand = (id: number) => {
   if (expandedComments.value.includes(id)) {
-    expandedComments.value = expandedComments.value.filter(i => i !== id);
+    expandedComments.value = expandedComments.value.filter((i) => i !== id);
   } else {
     expandedComments.value.push(id);
   }
 };
 
-// 获取评论
-const fetchComments = async (id: number) => {
-  try {
-    const data: any = await getComments(id);
-    comments.value = data;
-  } catch (error) {
-    console.error('获取评论失败');
-  }
-};
-
-// 提交评论
 const handleCommentSubmit = async () => {
   if (!commentForm.value.guestName.trim() || !commentForm.value.content.trim()) {
     return alert('昵称和想说的话不能为空哦！');
   }
-  
+
   isSubmitting.value = true;
   try {
     const articleId = Number(route.params.id);
-    // 这里的参数要和后端对接：包含 parentId 和 replyTo
     await request.post(`/articles/${articleId}/comments`, {
       ...commentForm.value,
       parentId: replyTarget.value?.id || null,
-      replyTo: replyTarget.value?.name || null
+      replyTo: replyTarget.value?.name || null,
     });
-    
-    // 清空逻辑
     commentForm.value.content = '';
-    replyTarget.value = null; // 发送后重置回复对象
-    
+    replyTarget.value = null;
     await fetchComments(articleId);
-  } catch (error: any) {
-    // 捕获后端的 429 冷却错误并显示
-    alert(error.response?.data?.message || '发送电波失败了');
+  } catch (err: any) {
+    alert(err.response?.data?.message || '发送电波失败了');
   } finally {
     isSubmitting.value = false;
   }
 };
 
+// ==========================================
+// 文章加载
+// ==========================================
+const fetchRelated = async (current: any) => {
+  if (!current?.categoryId) {
+    relatedArticles.value = [];
+    return;
+  }
+  try {
+    const data: any = await request.get('/articles', {
+      params: { categoryId: current.categoryId, pageSize: 4 },
+    });
+    relatedArticles.value = (data.list || [])
+      .filter((item: any) => item.id !== current.id)
+      .slice(0, 3);
+  } catch (err) {
+    relatedArticles.value = [];
+  }
+};
+
+const loadArticle = async () => {
+  loading.value = true;
+  error.value = '';
+  article.value = null;
+  htmlContent.value = '';
+  tocItems.value = [];
+  relatedArticles.value = [];
+  headingEls = [];
+  activeTocId.value = '';
+  readingProgress.value = 0;
+
+  try {
+    const id = Number(route.params.id);
+    if (!Number.isInteger(id)) throw new Error('invalid article id');
+    const data: any = await request.get(`/articles/${id}`);
+    article.value = data;
+    htmlContent.value = renderMarkdown(data.content || '');
+    await fetchComments(id);
+    loading.value = false;
+    await nextTick();
+    setupMarkdownEnhancements();
+    fetchRelated(data);
+    updateScrollState();
+  } catch (err) {
+    console.error('获取文章失败', err);
+    error.value = '这篇文章像风一样飘走了，可能已经被移走。';
+    loading.value = false;
+  }
+};
+
+onMounted(() => {
+  window.addEventListener('scroll', onScroll, { passive: true });
+  loadArticle();
+});
+
+watch(
+  () => route.params.id,
+  () => {
+    if (route.name === 'ArticleDetail') loadArticle();
+  },
+);
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', onScroll);
+  if (scrollRaf) cancelAnimationFrame(scrollRaf);
+});
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto pb-20 animate-fade-in relative z-10">
-    
-    <div v-if="loading" class="space-y-4 mt-6">
-      <div class="h-8 w-1/2 bg-white/50 rounded animate-pulse"></div>
-      <div class="h-64 w-full bg-white/50 rounded animate-pulse mt-8"></div>
+  <div class="pb-24 animate-fade-in relative z-10">
+    <!-- 阅读进度条 -->
+    <div class="fixed left-0 top-0 z-50 h-[3px] w-full pointer-events-none">
+      <div
+        class="h-full bg-gradient-to-r from-sakura via-[#f3a5b8] to-lavender transition-[width] duration-150 ease-out"
+        :style="{ width: `${readingProgress}%` }"
+      ></div>
     </div>
 
-    <article v-else-if="article">
-      <!-- 头部信息紧凑化 -->
-      <header class="mb-6 mt-4 text-center space-y-3">
-        <h1 class="text-2xl md:text-3xl font-bold text-ink-main leading-tight drop-shadow-sm">
-          {{ article.title }}
-        </h1>
-        <div class="flex items-center justify-center gap-3 text-[11px] font-bold text-ink-light tracking-wide">
-          <span class="opacity-70">📅 {{ formatDate(article.createdAt) }}</span>
-          <span class="opacity-70">👁️ {{ article.views }} 次相遇</span>
-          <span class="px-2 py-0.5 bg-sakura/10 text-sakura border border-sakura/20 rounded">
-            {{ article.category?.name || '未分类' }}
+    <!-- 加载骨架 -->
+    <div v-if="loading" class="mt-6 space-y-5">
+      <div class="h-8 w-2/3 rounded-xl bg-white/55 animate-pulse"></div>
+      <div class="h-4 w-1/3 rounded-full bg-white/45 animate-pulse"></div>
+      <div class="h-72 w-full rounded-[2rem] bg-white/55 animate-pulse"></div>
+      <div class="space-y-3 rounded-[2rem] bg-white/45 p-6">
+        <div class="h-4 w-full rounded bg-white/60 animate-pulse"></div>
+        <div class="h-4 w-11/12 rounded bg-white/60 animate-pulse"></div>
+        <div class="h-4 w-4/5 rounded bg-white/60 animate-pulse"></div>
+      </div>
+    </div>
+
+    <!-- 错误/空状态 -->
+    <div v-else-if="error || !article" class="rounded-[2rem] border border-white/70 bg-white/60 p-12 text-center">
+      <div class="mb-3 text-5xl">🍃</div>
+      <p class="text-sm font-bold text-ink-light">{{ error || '风把文章吹走了...' }}</p>
+      <router-link
+        to="/archive"
+        class="mt-5 inline-flex rounded-full border border-sakura/30 bg-sakura/10 px-5 py-2 text-xs font-bold text-sakura transition-all hover:bg-sakura hover:text-white"
+      >
+        返回文章库
+      </router-link>
+    </div>
+
+    <template v-else>
+      <!-- 面包屑 -->
+      <nav class="mb-5 flex flex-wrap items-center gap-2 text-xs font-medium text-ink-light/60">
+        <router-link
+          to="/archive"
+          class="inline-flex items-center gap-1 rounded-full border border-white/70 bg-white/55 px-3 py-1.5 transition-colors hover:border-sakura/50 hover:text-sakura"
+        >
+          ← 知识仓库
+        </router-link>
+        <span class="text-sakura/40">/</span>
+        <router-link
+          :to="categoryArchiveLink"
+          class="inline-flex items-center gap-1.5 rounded-full border border-white/70 bg-white/55 px-3 py-1.5 font-bold transition-colors hover:border-sakura/60"
+          :style="{ color: catMeta.color }"
+        >
+          <span>{{ catMeta.icon }}</span>
+          <span>{{ article.category?.name || '未分类' }}</span>
+        </router-link>
+      </nav>
+
+      <div class="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,1fr)_220px]">
+        <article class="min-w-0">
+          <!-- 标题区 -->
+          <header class="mb-7">
+            <h1 class="text-2xl font-bold leading-tight tracking-tight text-ink-main md:text-4xl">
+              {{ article.title }}
+            </h1>
+            <p
+              v-if="article.summary"
+              class="mt-5 border-l-2 border-sakura/60 pl-4 text-sm leading-7 text-ink-light/85 md:text-[15px]"
+            >
+              {{ article.summary }}
+            </p>
+            <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-light/65">
+              <span>📅 {{ formatDate(article.createdAt) }}</span>
+              <span>⏱️ 约 {{ readingMinutes }} 分钟阅读</span>
+              <span>👁️ {{ article.views ?? 0 }} 次相遇</span>
+            </div>
+            <div
+              v-if="showHeaderCover"
+              class="mt-6 overflow-hidden rounded-[1.5rem] border border-white/70 shadow-[0_20px_50px_-30px_rgba(44,62,80,0.4)]"
+            >
+              <img :src="headerCoverUrl" :alt="article.title" class="max-h-[420px] w-full object-cover" />
+            </div>
+          </header>
+
+          <!-- 移动端目录 -->
+          <details
+            v-if="tocItems.length"
+            class="mb-5 rounded-2xl border border-white/70 bg-white/55 px-4 py-3 lg:hidden"
+          >
+            <summary class="cursor-pointer text-xs font-bold text-ink-main">
+              📑 本文目录（{{ tocItems.length }}）
+            </summary>
+            <nav class="mt-3 space-y-1.5">
+              <button
+                v-for="item in tocItems"
+                :key="item.id"
+                type="button"
+                class="block w-full truncate text-left text-xs transition-colors cursor-pointer"
+                :class="[
+                  item.level === 3 ? 'pl-4' : '',
+                  activeTocId === item.id ? 'font-bold text-sakura' : 'text-ink-light/75 hover:text-sakura',
+                ]"
+                @click="scrollToHeading(item.id)"
+              >
+                {{ item.text }}
+              </button>
+            </nav>
+          </details>
+
+          <!-- 正文纸张 -->
+          <div
+            class="article-paper rounded-[2rem] border border-white/70 px-5 py-7 shadow-[0_22px_60px_-34px_rgba(44,62,80,0.4)] md:px-10 md:py-10"
+          >
+            <div
+              ref="markdownContainer"
+              class="prose prose-sakura article-prose max-w-none"
+              v-html="htmlContent"
+            ></div>
+          </div>
+
+          <!-- 标签与回到顶部 -->
+          <div class="mt-6 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-wrap gap-2">
+              <router-link
+                v-for="tag in article.tags"
+                :key="tag.id"
+                :to="{ path: '/archive', query: { tag: tag.name } }"
+                class="rounded-full border border-sakura/25 bg-white/65 px-3 py-1 text-[11px] font-bold text-sakura transition-all hover:bg-sakura hover:text-white"
+              >
+                # {{ tag.name }}
+              </router-link>
+            </div>
+            <button
+              type="button"
+              class="rounded-full border border-sakura/20 bg-white/55 px-3 py-1 text-[11px] font-bold text-ink-light/60 transition-all hover:border-sakura/50 hover:text-sakura cursor-pointer"
+              @click="scrollToTop"
+            >
+              回到顶部 ↑
+            </button>
+          </div>
+
+          <!-- 同分类文章 -->
+          <section v-if="relatedArticles.length" class="mt-12">
+            <div class="mb-4 flex items-center justify-between gap-3">
+              <h2 class="flex items-center gap-2 text-lg font-bold text-ink-main">
+                <span>📚</span> 同分类文章
+              </h2>
+              <router-link
+                :to="categoryArchiveLink"
+                class="text-xs font-bold text-sakura hover:underline"
+              >
+                查看全部 {{ article.category?.name || '未分类' }} →
+              </router-link>
+            </div>
+            <div class="grid gap-4 sm:grid-cols-3">
+              <router-link
+                v-for="item in relatedArticles"
+                :key="item.id"
+                :to="`/article/${item.id}`"
+                class="group overflow-hidden rounded-2xl border border-white/70 bg-white/65 p-2 transition-all duration-300 hover:-translate-y-1 hover:shadow-sakura-soft"
+              >
+                <div class="aspect-[16/9] overflow-hidden rounded-xl bg-lavender/20">
+                  <img
+                    :src="relatedCover(item)"
+                    class="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    alt="相关文章封面"
+                    loading="lazy"
+                  />
+                </div>
+                <div class="px-2 pb-1 pt-3">
+                  <p class="text-[10px] font-medium text-ink-light/50">{{ formatDate(item.createdAt) }}</p>
+                  <h3 class="mt-1 text-sm font-bold leading-snug text-ink-main transition-colors group-hover:text-sakura line-clamp-2">
+                    {{ item.title }}
+                  </h3>
+                </div>
+              </router-link>
+            </div>
+          </section>
+        </article>
+
+        <!-- 桌面端粘性目录 -->
+        <aside class="hidden lg:block sticky top-28">
+          <div class="rounded-[1.5rem] border border-white/70 bg-white/60 p-4 shadow-[0_16px_40px_-30px_rgba(44,62,80,0.35)]">
+            <p class="mb-3 flex items-center gap-1.5 text-xs font-bold tracking-widest text-ink-main">
+              📑 本文目录
+            </p>
+            <nav
+              v-if="tocItems.length"
+              class="max-h-[62vh] space-y-1.5 overflow-y-auto border-l border-sakura/20 pl-3 pr-1"
+            >
+              <button
+                v-for="item in tocItems"
+                :key="item.id"
+                type="button"
+                class="block w-full truncate text-left text-[11px] leading-5 transition-colors cursor-pointer"
+                :class="[
+                  item.level === 3 ? 'pl-3' : '',
+                  activeTocId === item.id ? 'font-bold text-sakura' : 'text-ink-light/65 hover:text-sakura',
+                ]"
+                @click="scrollToHeading(item.id)"
+              >
+                {{ item.text }}
+              </button>
+            </nav>
+            <p v-else class="text-[11px] text-ink-light/50">这篇文章没有小标题</p>
+          </div>
+        </aside>
+      </div>
+
+      <!-- 留言结界 -->
+      <section id="comment-form-section" class="mt-14">
+        <div class="mb-6 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 class="flex items-center gap-2 text-xl font-bold text-ink-main">
+              <span>💬</span> 留言结界
+            </h2>
+            <p class="mt-1 text-xs text-ink-light/55">留下你的想法，和来访的朋友聊两句。</p>
+          </div>
+          <span class="rounded-full border border-sakura/25 bg-white/60 px-3 py-1 text-[11px] font-bold text-sakura">
+            共 {{ comments.length }} 条电波
           </span>
         </div>
-      </header>
 
-      <div 
-        ref="markdownContainer"
-        class="glass-card p-6 md:p-8 prose prose-sakura max-w-none shadow-sm font-sans text-sm md:text-[15px] leading-7 tracking-normal overflow-x-hidden"
-        v-html="htmlContent"
-      ></div>
-
-      <!-- 底部标签紧凑化 -->
-      <div class="mt-8 flex flex-wrap gap-2 justify-center">
-        <span 
-          v-for="tag in article.tags" 
-          :key="tag.id"
-          class="px-3 py-1 bg-white border border-sakura/30 text-sakura rounded text-[11px] font-bold shadow-sm"
-        >
-          # {{ tag.name }}
-        </span>
-      </div>
-    </article>
-
-    <!-- 404 空状态 -->
-    <div v-else class="text-center py-40">
-      <div class="text-6xl mb-4 animate-bounce">🍃</div>
-      <p class="text-ink-light font-bold">风把文章吹走了...</p>
-    </div>
-    <!-- ================= 💭 留言结界 ================= -->
-    <!-- 边距紧凑-->
-    <section v-if="!loading && article" id="comment-form-section" class="mt-12 pt-8 border-t border-sakura/20">
-  <h3 class="text-xl font-bold text-ink-main mb-6 flex items-center gap-2">
-    <span class="text-2xl animate-bounce">💬</span> 
-    留言结界 
-    <span class="text-xs font-normal text-ink-light bg-sakura/10 px-2 py-0.5 rounded-full ml-auto">
-      共 {{ comments.length }} 条电波
-    </span>
-  </h3>
-
-  <!-- ✍️ 发送表单 -->
-  <div class="glass-card p-5 mb-8 shadow-sm border border-white/60 relative group">
-    <!-- 🌟 新增：正在回复谁的提示 -->
-    <div v-if="replyTarget" class="flex justify-between items-center bg-sakura/10 px-3 py-1.5 rounded text-xs text-sakura font-bold mb-3 border border-sakura/20">
-      <span>正在回复 @{{ replyTarget.name }}</span>
-      <button @click="replyTarget = null" class="opacity-60 hover:opacity-100">取消</button>
-    </div>
-
-    <div class="flex flex-col md:flex-row gap-3 mb-3 relative z-10">
-      <input v-model="commentForm.guestName" type="text" placeholder="你的昵称 (必填) *" class="flex-1 bg-white/60 border border-sakura/30 rounded px-3 py-2 text-sm outline-none focus:border-sakura focus:ring-1 focus:ring-sakura/50" />
-      <input v-model="commentForm.guestEmail" type="email" placeholder="邮箱 (选填)" class="flex-1 bg-white/60 border border-sakura/30 rounded px-3 py-2 text-sm outline-none focus:border-sakura focus:ring-1 focus:ring-sakura/50" />
-    </div>
-    
-    <textarea v-model="commentForm.content" rows="3" :placeholder="replyTarget ? `回复 @${replyTarget.name}...` : '写下你的足迹吧...'" class="w-full bg-white/60 border border-sakura/30 rounded px-3 py-2 text-sm outline-none focus:border-sakura focus:ring-1 focus:ring-sakura/50 resize-none"></textarea>
-
-    <div class="flex justify-end mt-3 relative z-10">
-      <button @click="handleCommentSubmit" :disabled="isSubmitting" class="px-6 py-1.5 bg-sakura text-white rounded font-bold text-sm shadow-sm hover:bg-lavender hover:text-ink-main transition-all">
-        {{ isSubmitting ? '正在冷却...' : 'B..iu' }}
-      </button>
-    </div>
-  </div>
-
-  <!-- 📜 评论展示列表 -->
-  <div v-if="comments.length > 0" class="space-y-6">
-    <div v-for="comment in comments" :key="comment.id" class="group">
-      <!-- 父级评论 -->
-      <div class="glass-card p-4 flex gap-3 border border-white/40 hover:shadow-sm transition-all relative">
-        <!-- 随机头像逻辑：这里路径根据后端返回的 avatar 字段 -->
-        <img :src="`${MEDIA_BASE}${comment.avatar}`" class="w-10 h-10 rounded-full border border-sakura/20 bg-white" />
-        
-        <div class="flex-1">
-          <div class="flex items-center justify-between mb-1">
-            <div class="flex flex-col">
-              <span class="font-bold text-sakura text-xs">{{ comment.guestName }}</span>
-              <!-- 🌟 UA 和系统信息展示 -->
-              <span class="text-[9px] text-ink-light opacity-50">{{ comment.ua }} · {{ formatDate(comment.createdAt) }}</span>
-            </div>
-            <!-- 🌟 回复按钮 -->
-            <button @click="handleReply(comment)" class="text-[10px] font-bold text-sakura opacity-0 group-hover:opacity-100 transition-opacity">回复</button>
+        <div class="mb-8 rounded-[1.5rem] border border-white/70 bg-white/65 p-5 shadow-[0_16px_40px_-30px_rgba(44,62,80,0.35)]">
+          <div
+            v-if="replyTarget"
+            class="mb-3 flex items-center justify-between rounded-xl border border-sakura/20 bg-sakura/10 px-3 py-1.5 text-xs font-bold text-sakura"
+          >
+            <span>正在回复 @{{ replyTarget.name }}</span>
+            <button type="button" class="opacity-60 hover:opacity-100 cursor-pointer" @click="replyTarget = null">
+              取消
+            </button>
           </div>
-          <p class="text-ink-main text-[13px] leading-normal whitespace-pre-wrap">{{ comment.content }}</p>
 
-          <!-- 🌟 楼中楼渲染 -->
-          <div v-if="comment.replies && comment.replies.length > 0" class="mt-4 space-y-3">
-            <!-- 折叠逻辑：如果不在 expandedComments 里，只显示前 2 条 -->
-            <div 
-              v-for="(reply, idx) in (expandedComments.includes(comment.id) ? comment.replies : comment.replies.slice(0, 2))" 
-              :key="reply.id"
-              class="flex gap-2 bg-white/30 p-2 rounded-lg border border-white/40 ml-4 animate-fade-in"
+          <div class="mb-3 flex flex-col gap-3 md:flex-row">
+            <input
+              v-model="commentForm.guestName"
+              type="text"
+              placeholder="你的昵称 (必填) *"
+              class="flex-1 rounded-xl border border-sakura/25 bg-white/80 px-3 py-2 text-sm outline-none transition-all focus:border-sakura focus:ring-2 focus:ring-sakura/20"
+            />
+            <input
+              v-model="commentForm.guestEmail"
+              type="email"
+              placeholder="邮箱 (选填)"
+              class="flex-1 rounded-xl border border-sakura/25 bg-white/80 px-3 py-2 text-sm outline-none transition-all focus:border-sakura focus:ring-2 focus:ring-sakura/20"
+            />
+          </div>
+
+          <textarea
+            v-model="commentForm.content"
+            rows="3"
+            :placeholder="replyTarget ? `回复 @${replyTarget.name}...` : '写下你的足迹吧...'"
+            class="w-full resize-none rounded-xl border border-sakura/25 bg-white/80 px-3 py-2 text-sm outline-none transition-all focus:border-sakura focus:ring-2 focus:ring-sakura/20"
+          ></textarea>
+
+          <div class="mt-3 flex justify-end">
+            <button
+              type="button"
+              :disabled="isSubmitting"
+              class="rounded-full bg-gradient-to-r from-sakura to-[#f5a3b6] px-6 py-1.5 text-sm font-bold text-white shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-sakura-soft disabled:opacity-60 cursor-pointer"
+              @click="handleCommentSubmit"
             >
-              <img :src="`${MEDIA_BASE}${reply.avatar}`" class="w-7 h-7 rounded-full border border-sakura/10" />
-              <div class="flex-1">
-                <div class="flex items-center gap-2 mb-0.5">
-                  <span class="font-bold text-sakura text-[11px]">{{ reply.guestName }}</span>
-                  <!-- 🌟 @ 展示 -->
-                  <span v-if="reply.replyTo" class="px-1.5 py-0.5 bg-sakura/10 text-sakura text-[9px] rounded font-bold">@{{ reply.replyTo }}</span>
-                  <span class="text-[9px] text-ink-light opacity-40">{{ reply.ua }}</span>
-                </div>
-                <p class="text-ink-main text-[12px] leading-snug">{{ reply.content }}</p>
-              </div>
-            </div>
-
-            <!-- 展开/收起按钮 -->
-            <button v-if="comment.replies.length > 2" @click="toggleExpand(comment.id)" class="text-[10px] font-bold text-sakura/60 hover:text-sakura ml-6 mt-1 transition-colors">
-              {{ expandedComments.includes(comment.id) ? '▲ 收起' : `▼ 展开其余 ${comment.replies.length - 2} 条回复` }}
+              {{ isSubmitting ? '正在冷却...' : '发送电波' }}
             </button>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-</section>
+
+        <div v-if="comments.length > 0" class="space-y-4">
+          <div
+            v-for="comment in comments"
+            :key="comment.id"
+            class="group rounded-[1.5rem] border border-white/70 bg-white/60 p-4 transition-shadow hover:shadow-sm md:p-5"
+          >
+            <div class="flex gap-3">
+              <img
+                :src="mediaUrl(comment.avatar)"
+                class="h-10 w-10 rounded-full border border-sakura/20 bg-white"
+                alt="评论头像"
+              />
+              <div class="min-w-0 flex-1">
+                <div class="mb-1 flex items-start justify-between gap-3">
+                  <div class="flex flex-col">
+                    <span class="text-xs font-bold text-sakura">{{ comment.guestName }}</span>
+                    <span class="text-[9px] text-ink-light/45">{{ comment.ua }} · {{ formatDate(comment.createdAt) }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="text-[10px] font-bold text-sakura transition-opacity hover:underline md:opacity-0 md:group-hover:opacity-100 cursor-pointer"
+                    @click="handleReply(comment)"
+                  >
+                    回复
+                  </button>
+                </div>
+                <p class="whitespace-pre-wrap text-[13px] leading-6 text-ink-main">{{ comment.content }}</p>
+
+                <div v-if="comment.replies && comment.replies.length > 0" class="mt-4 space-y-3">
+                  <div
+                    v-for="reply in (expandedComments.includes(comment.id) ? comment.replies : comment.replies.slice(0, 2))"
+                    :key="reply.id"
+                    class="ml-3 flex gap-2 rounded-xl border border-white/70 bg-white/50 p-3 md:ml-4"
+                  >
+                    <img :src="mediaUrl(reply.avatar)" class="h-7 w-7 rounded-full border border-sakura/10" alt="回复头像" />
+                    <div class="min-w-0 flex-1">
+                      <div class="mb-0.5 flex flex-wrap items-center gap-2">
+                        <span class="text-[11px] font-bold text-sakura">{{ reply.guestName }}</span>
+                        <span v-if="reply.replyTo" class="rounded bg-sakura/10 px-1.5 py-0.5 text-[9px] font-bold text-sakura">@{{ reply.replyTo }}</span>
+                        <span class="text-[9px] text-ink-light/40">{{ reply.ua }}</span>
+                      </div>
+                      <p class="text-xs leading-normal text-ink-main">{{ reply.content }}</p>
+                    </div>
+                  </div>
+
+                  <button
+                    v-if="comment.replies.length > 2"
+                    type="button"
+                    class="ml-4 mt-1 text-[10px] font-bold text-sakura/60 transition-colors hover:text-sakura cursor-pointer"
+                    @click="toggleExpand(comment.id)"
+                  >
+                    {{ expandedComments.includes(comment.id) ? '▲ 收起' : `▼ 展开其余 ${comment.replies.length - 2} 条回复` }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-else
+          class="rounded-[1.5rem] border border-white/60 bg-white/40 p-8 text-center text-xs text-ink-light/50"
+        >
+          还没有留言，来写下第一条电波吧～
+        </div>
+      </section>
+    </template>
   </div>
 </template>
 
 <style scoped>
-/* ==========================================
-    文章图片尺寸约束
-   ========================================== */
-:deep(.prose > p > img), 
-:deep(.prose > img) {
-  max-width: 70% !important; /* 最大宽度限制为容器的 60%（可按需调成 50% 或 80%） */
-  max-height: 380px !important; /* 限制最大高度，防止竖屏长图霸屏 */
-  width: auto !important; 
-  height: auto !important;
-  display: block !important;    /* 配合 margin 实现居中 */
-  margin: 20px auto !important; /* 上下留白，左右居中 */
-  border-radius: 8px !important; /* 二次元必备的圆角 */
-  box-shadow: 0 4px 12px rgba(255, 183, 197, 0.3) !important; /* 樱花色柔和阴影 */
-  transition: transform 0.3s ease;
-  cursor: zoom-in; /* 配合 medium-zoom 提示用户可点击放大 */
-
+.article-paper {
+  background-color: #fffdf9;
+  background-image: url('/noise.png');
+  background-repeat: repeat;
 }
 
-/* 如果图片是在自定义的短代码容器里，重置约束 */
-:deep(.prose [class*="say"] img),
-:deep(.prose [class*="avatar"] img),
-:deep(.prose .no-zoom img) {
-  max-width: none !important;
-  max-height: none !important;
-  margin: 0 !important;
-  display: inline-block !important;
-  box-shadow: none !important;
-  cursor: default !important;
+.article-prose {
+  font-size: 15px;
+  line-height: 1.95;
 }
 
-/* 📱 移动端自适应：让图片占满屏幕宽度以节省空间 */
+:deep(.article-prose > :first-child) {
+  margin-top: 0;
+}
+
+:deep(.article-prose h2) {
+  margin-top: 2.1em;
+  margin-bottom: 0.8em;
+  padding-bottom: 0.45em;
+  border-bottom: 1px solid rgba(255, 183, 197, 0.35);
+  font-size: 1.35em;
+  font-weight: 700;
+  color: #2c3e50;
+  scroll-margin-top: 110px;
+}
+
+:deep(.article-prose h3) {
+  margin-top: 1.6em;
+  margin-bottom: 0.6em;
+  font-size: 1.13em;
+  font-weight: 700;
+  color: #2c3e50;
+  scroll-margin-top: 110px;
+}
+
+:deep(.article-prose p) {
+  margin-top: 0.9em;
+  margin-bottom: 0.9em;
+}
+
+:deep(.article-prose a) {
+  color: #cf7290;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(255, 183, 197, 0.7);
+  word-break: break-all;
+}
+
+:deep(.article-prose a:hover) {
+  color: #b55c7a;
+  border-bottom-color: #b55c7a;
+}
+
+:deep(.article-prose blockquote) {
+  margin: 1.2em 0;
+  border-left: 3px solid #ffb7c5;
+  border-radius: 0 12px 12px 0;
+  background: rgba(255, 183, 197, 0.08);
+  padding: 0.5em 1.1em;
+  color: #4a4a4a;
+  font-style: normal;
+}
+
+:deep(.article-prose pre) {
+  position: relative;
+  margin: 1.2em 0;
+  overflow-x: auto;
+  border-radius: 16px;
+  background: #2e3440 !important;
+  padding: 1.1rem 1.2rem;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+:deep(.article-prose pre code) {
+  background: transparent !important;
+  color: #d8dee9 !important;
+  padding: 0 !important;
+  font-size: inherit;
+}
+
+:deep(.article-prose :not(pre) > code) {
+  border-radius: 6px;
+  background: rgba(255, 183, 197, 0.16);
+  color: #b45870;
+  padding: 0.15em 0.4em;
+  font-size: 0.88em;
+}
+
+:deep(.article-prose :not(pre) > code::before),
+:deep(.article-prose :not(pre) > code::after) {
+  content: '';
+}
+
+:deep(.article-prose img) {
+  max-width: 100%;
+  height: auto;
+  border-radius: 16px;
+  box-shadow: 0 12px 30px -18px rgba(44, 62, 80, 0.35);
+  cursor: zoom-in;
+}
+
+:deep(.article-prose > p > img),
+:deep(.article-prose > img) {
+  display: block;
+  width: auto;
+  max-width: 85%;
+  max-height: 460px;
+  margin: 1.4em auto;
+}
+
+:deep(.article-prose .custom-chat-bubble img) {
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-radius: 9999px;
+  box-shadow: none;
+  cursor: default;
+}
+
+:deep(.article-prose table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+:deep(.article-prose th),
+:deep(.article-prose td) {
+  border: 1px solid rgba(255, 183, 197, 0.3);
+  padding: 6px 10px;
+}
+
+:deep(.article-prose hr) {
+  margin: 2em 0;
+  border-color: rgba(255, 183, 197, 0.35);
+}
+
+:deep(.article-prose ul),
+:deep(.article-prose ol) {
+  margin: 0.8em 0;
+  padding-left: 1.5em;
+}
+
+:deep(.article-prose li) {
+  margin: 0.35em 0;
+}
+
+:deep(.article-prose strong) {
+  color: #2c3e50;
+}
+
+:deep(.article-prose .code-copy-btn) {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #d8dee9;
+  padding: 2px 9px;
+  font-size: 10px;
+  line-height: 1.6;
+  opacity: 0;
+  transition: opacity 0.2s ease, background 0.2s ease;
+  cursor: pointer;
+}
+
+:deep(.article-prose pre:hover .code-copy-btn),
+:deep(.article-prose .code-copy-btn:focus-visible) {
+  opacity: 1;
+}
+
+:deep(.article-prose .code-copy-btn:hover) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
 @media (max-width: 768px) {
-  :deep(.prose > p > img), :deep(.prose > img) {
-    max-width: 100% !important;
-    border-radius: 6px !important;
+  .article-prose {
+    font-size: 14.5px;
+    line-height: 1.9;
   }
-}
 
-/* 其他小动画 */
-.animate-fade-in {
-  animation: fadeIn 0.5s ease forwards;
-}
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
+  :deep(.article-prose > p > img),
+  :deep(.article-prose > img) {
+    max-width: 100%;
+    max-height: none;
+  }
 }
 </style>
