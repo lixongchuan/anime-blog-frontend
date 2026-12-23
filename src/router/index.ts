@@ -54,15 +54,12 @@ const router = createRouter({
   // 采用 History 模式
   history: createWebHistory(),
   routes,
-  // 核心体验：每次路由跳转，页面平滑滚动回顶部；进入首页时直接回到顶部全景展示 Hero
+  // 切页时立即回到顶部，避免旧页面离场期间被滚动位置重新露出造成闪图
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
       return savedPosition;
     }
-    if (to.name === 'Home') {
-      return { top: 0 };
-    }
-    return { top: 0, behavior: 'smooth' };
+    return { top: 0 };
   }
 });
 

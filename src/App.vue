@@ -93,53 +93,15 @@
       :class="isHome ? '' : 'pt-24 max-w-5xl mx-auto px-4'"
     >
       <router-view v-slot="{ Component }">
-        <transition :name="route.name === 'Home' || route.path.startsWith('/admin') ? 'fade' : 'fade-slide'" mode="out-in">
-          <component :is="Component" class="flex-1" />
-        </transition>
+        <component :is="Component" class="flex-1" />
       </router-view>
     </main>
 
   </div>
   
-  <footer class="relative z-10 mt-auto px-4 pb-10 pt-4">
-    <div class="max-w-5xl mx-auto">
-      <div class="mb-6 flex items-center gap-3" aria-hidden="true">
-        <span class="h-px flex-1 bg-gradient-to-r from-transparent via-sakura/30 to-sakura/35"></span>
-        <span class="text-sm text-sakura/70">🌸</span>
-        <span class="h-px flex-1 bg-gradient-to-l from-transparent via-sakura/30 to-sakura/35"></span>
-      </div>
-
-      <div class="flex flex-col items-center gap-4 text-center md:flex-row md:justify-between md:text-left">
-        <p class="text-[11px] tracking-wide text-ink-light/60">
-          © {{ new Date().getFullYear() }}
-          <span class="font-bold text-ink-main/75">我的二次元数字小屋</span>
-          <span class="mx-1.5 text-sakura/40">·</span>
-          心之所向，皆是星光
-        </p>
-
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            @click="scrollToTop"
-            class="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-bold tracking-wide text-ink-light/55 transition-colors hover:bg-sakura/5 hover:text-sakura cursor-pointer"
-          >
-            回到顶部
-            <svg viewBox="0 0 24 24" class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 19V5" />
-              <path d="M5 12l7-7 7 7" />
-            </svg>
-          </button>
-
-          <a
-            href="#"
-            class="inline-flex items-center gap-1.5 rounded-full border border-sakura/30 bg-white/55 px-3 py-1 text-[11px] font-bold tracking-wide text-ink-light/65 shadow-[0_2px_10px_rgba(255,183,197,0.18)] transition-all hover:-translate-y-0.5 hover:border-sakura/70 hover:bg-white/80 hover:text-sakura"
-          >
-            <span class="h-1.5 w-1.5 rounded-full bg-sakura/70" aria-hidden="true"></span>
-            萌ICP备2023xxxx号
-          </a>
-        </div>
-      </div>
-    </div>
+  <footer class="py-6 text-center text-ink-light/50 text-[11px] relative z-10 border-t border-sakura/10 bg-paper/70 mt-auto">
+    <p>© {{ new Date().getFullYear() }} 🌸 我的二次元数字小屋 | 心之所向，皆是星光</p>
+    <p class="mt-1"><a href="#" class="hover:text-sakura transition-colors">萌ICP备2023xxxx号</a></p>
   </footer>
   <div
     class="transition-opacity duration-500"
@@ -215,10 +177,6 @@ onUnmounted(() => {
 // ===================================
 
 // 呼出/隐藏面板的方法
-const scrollToTop = () => {
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-};
-
 const openWidget = () => {
   if (aiWidget.value) {
     aiWidget.value.toggleWidget();
